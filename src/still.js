@@ -13,6 +13,7 @@ import { DRAW, PROP_COLORS } from './props.js';
 import { character, BOARD } from './character.js';
 import { hand as drawHand, inHand, hangingDress, smallDress } from './hand.js';
 import { FONT, fitText, escapeXml, textWidth } from './type.js';
+import { lettering, letteringWidth } from './lettering.js';
 
 /** Where the end screen leaves room for YouTube's own clickable things. */
 export const SLOTS = {
@@ -104,23 +105,40 @@ function paper(prefix, C) {
  * The title across the top, typed one letter at a time.
  *   typed  how many letters are showing (leave out for all of them)
  */
-export function title(text, { typed, prefix = 't', colors = SET_COLORS, color } = {}) {
+export function title(text, { typed, prefix = 't', colors = SET_COLORS, color, hand = false } = {}) {
   if (!text) return '';
   const full = text.toLowerCase();
   const shown = typed === undefined ? full : full.slice(0, Math.max(0, typed));
-  const size = fitText(full, 1460, 168);
-  const y = 148;
-  const w = textWidth(full, size);
-  const x = FRAME.width / 2 - w / 2;
   const ink = color || mix(colors.woodDark, '#2f1f14', 0.45);
-  let s = `<text x="${x.toFixed(1)}" y="${y}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
-  if (typed !== undefined && typed <= full.length) {
-    const cx = x + textWidth(shown, size) + size * 0.06;
-    s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.76).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.88).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
+  const art = makeLoose({ prefix: `${prefix}-rule`, seed: 9, ink, lineWidth: 3 });
+  let s = art.defs();
+  let size;
+  let w;
+  let x;
+  const y = 148;
+  if (hand) {
+    // the title in the same drawn letters as the banner
+    const em = letteringWidth(full) || 100;
+    size = Math.min(152, (1460 * 100) / em);
+    w = (em * size) / 100;
+    x = FRAME.width / 2 - w / 2;
+    s += lettering(art, shown, x, y, size, { color: ink, weight: 0.15 });
+    if (typed !== undefined && typed <= full.length) {
+      const cx = x + (letteringWidth(shown) * size) / 100 + size * 0.1;
+      s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.8).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.95).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
+    }
+  } else {
+    size = fitText(full, 1460, 168);
+    w = textWidth(full, size);
+    x = FRAME.width / 2 - w / 2;
+    s += `<text x="${x.toFixed(1)}" y="${y}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
+    if (typed !== undefined && typed <= full.length) {
+      const cx = x + textWidth(shown, size) + size * 0.06;
+      s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.76).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.88).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
+    }
   }
   // a quick underline, drawn as if swept in by hand
-  const art = makeLoose({ prefix: `${prefix}-rule`, seed: 9, ink, lineWidth: 3 });
-  s += art.defs() + art.line(`M ${(x - 6).toFixed(1)} ${y + size * 0.26} L ${(x + w + 6).toFixed(1)} ${(y + size * 0.26 + 3).toFixed(1)}`, { w: 3.4, opacity: 0.35 });
+  s += art.line(`M ${(x - 6).toFixed(1)} ${y + size * 0.26} L ${(x + w + 6).toFixed(1)} ${(y + size * 0.26 + 3).toFixed(1)}`, { w: 3.4, opacity: 0.35 });
   return s;
 }
 
@@ -154,6 +172,7 @@ export function still({
   stage = 0,
   curl = false,
   pattern = 'dots',
+  lettered = false,
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
   if (bare) {
@@ -282,11 +301,17 @@ ${page.over}
     parts.push(art.outline(ring, { w: 2.4, maxLen: 200 }));
     parts.push(art.outline(circle(s.x, s.y, s.r - 12), { w: 1.3, maxLen: 200 }));
     const ink = mix(C.woodDark, '#2f1f14', 0.4);
-    parts.push(`<text x="${SLOTS.videos[0].x + SLOTS.videos[0].w / 2}" y="${SLOTS.videos[0].y - 34}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">watch this next</text>`);
-    parts.push(`<text x="${s.x}" y="${s.y + s.r + 46}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">subscribe</text>`);
+    if (lettered) {
+      const label = (line, cx, baseY, px) => lettering(art, line, cx - (letteringWidth(line) * px) / 200, baseY, px, { color: ink, weight: 0.15 });
+      parts.push(label('watch this next', SLOTS.videos[0].x + SLOTS.videos[0].w / 2, SLOTS.videos[0].y - 28, 38));
+      parts.push(label('subscribe', s.x, s.y + s.r + 52, 38));
+    } else {
+      parts.push(`<text x="${SLOTS.videos[0].x + SLOTS.videos[0].w / 2}" y="${SLOTS.videos[0].y - 34}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">watch this next</text>`);
+      parts.push(`<text x="${s.x}" y="${s.y + s.r + 46}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">subscribe</text>`);
+    }
   }
 
-  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor }));
+  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor, hand: lettered }));
   parts.push(page.over);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FRAME.width} ${FRAME.height}" width="${FRAME.width}" height="${FRAME.height}">
