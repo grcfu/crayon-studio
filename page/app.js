@@ -32,7 +32,7 @@ const state = {
   pajama: '',
   show: Object.fromEntries(Object.keys(PROP_NAMES).map((k) => [k, true])),
   sound: defaultSound(),
-  banner: { name: 'grace fu', guide: true },
+  banner: { name: 'grace fu', guide: true, gesture: 'boba', side: 'right', big: false },
   end: { text: 'thanks for watching' },
 };
 let mode = 'intro';
@@ -89,7 +89,8 @@ async function drawCut(options, width, height) {
 function bannerOptions(guide) {
   const graceColors = { dress: state.dress };
   if (state.markings) graceColors.markings = state.markings;
-  return { name: state.banner.name.trim() || 'grace fu', guide, graceColors, pattern: state.pattern, nameColor: state.titleColor || null, seed: 5 };
+  const b = state.banner;
+  return { name: b.name.trim() || 'grace fu', guide, gesture: b.gesture, side: b.side, big: b.big, graceColors, pattern: state.pattern, nameColor: state.titleColor || null, seed: 5 };
 }
 function endOptions() {
   const graceColors = { dress: state.dress };
@@ -456,6 +457,16 @@ $('musicx').onclick = () => {
 };
 
 $('bannername').oninput = (e) => { state.banner.name = e.target.value; changed(); };
+for (const [id, key] of [['bpose', 'gesture'], ['bside', 'side']]) {
+  $(id).querySelectorAll('.choice').forEach((b) => {
+    b.onclick = () => {
+      $(id).querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+      state.banner[key] = b.dataset.v;
+      renderFlat();
+    };
+  });
+}
+$('bbig').onchange = (e) => { state.banner.big = e.target.checked; renderFlat(); };
 $('guide').onchange = (e) => { state.banner.guide = e.target.checked; renderFlat(); };
 $('endtext').oninput = (e) => { state.end.text = e.target.value; changed(); };
 

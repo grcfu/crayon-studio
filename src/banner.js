@@ -17,7 +17,7 @@ export const BANNER = { width: 2560, height: 1440, safe: { x: 507, y: 508, w: 15
 const CROWN = 8;
 const SOLES = 838;
 
-export function banner({ name = 'grace fu', seed = 5, graceColors = {}, pattern = 'dots', nameColor = null, guide = false } = {}) {
+export function banner({ name = 'grace fu', seed = 5, graceColors = {}, pattern = 'dots', nameColor = null, guide = false, gesture = 'boba', side = 'right', big = false } = {}) {
   const C = SET_COLORS;
   const { width: W, height: H, safe } = BANNER;
   const art = makeLoose({ prefix: 'bn', seed, paper: C.paper, ink: C.pencil, lineWidth: 2.2, slip: 3, wobble: 2 });
@@ -69,8 +69,8 @@ export function banner({ name = 'grace fu', seed = 5, graceColors = {}, pattern 
   // ---- her name, big, inside the phone-safe middle
   const text = (name || 'grace fu').toLowerCase();
   const nameInk = nameColor || mix(C.woodDark, '#2f1f14', 0.45);
-  const size = fitText(text, Math.min(980, safe.w - 560), 275);
-  const nx = safe.x + 55;
+  const size = fitText(text, Math.min(980, safe.w - (side === 'left' ? 660 : 560)), 275);
+  const nx = side === 'left' ? safe.x + 475 : safe.x + 55;
   const ny = safe.y + safe.h / 2 + size * 0.33;
   parts.push(`<text x="${nx}" y="${ny.toFixed(1)}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${nameInk}">${escapeXml(text)}</text>`);
   const w = textWidth(text, size);
@@ -79,12 +79,13 @@ export function banner({ name = 'grace fu', seed = 5, graceColors = {}, pattern 
   doodle(nx + w + 78, ny - size * 0.34, 5.6, 'heart', dress, 1);
   doodle(nx + w + 200, ny - size * 0.1, 4.6, 'boba', dress, 0.95);
 
-  // ---- herself, standing at the right edge of the safe middle
-  const k = (safe.h - 14) / (SOLES - CROWN);
-  const fx = safe.x + safe.w - 215;
-  const fy = safe.y + safe.h - 6;
+  // ---- herself, at one end of the safe middle (or big, legs running off it)
+  const k = (big ? safe.h * 1.72 : safe.h - 14) / (SOLES - CROWN);
+  const fx = side === 'left' ? safe.x + 230 : safe.x + safe.w - (big ? 265 : 215);
+  const fy = big ? safe.y + 8 + (SOLES - CROWN) * k : safe.y + safe.h - 6;
   const fig = character({
     look: 'after',
+    gesture,
     seed: seed + 3,
     prefix: 'bn-grace',
     pattern,
