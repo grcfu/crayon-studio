@@ -7,7 +7,7 @@ import { PALETTE, mix, circle, roundRect, warpPath } from './crayon.js';
 import { makeInk } from './ink.js';
 import { rect, ROOM_COLORS } from './room.js';
 
-const PROP_COLORS = {
+export const PROP_COLORS = {
   ...ROOM_COLORS,
   silver: '#d6dade',
   silverDark: '#a4abb5',
@@ -33,7 +33,8 @@ export const PROPS = {
   volleyball: { x: 1742, y: 934, scale: 1, on: 'floor' },
 };
 
-const DRAW = {
+/** How each thing is drawn, around its own origin. */
+export const DRAW = {
   // ------------------------------------------------------------------ laptop
   laptop({ art, P, C, S }) {
     const out = [];
@@ -42,7 +43,7 @@ const DRAW = {
     const lid = roundRect(0, -100, 238, 158, 10);
     const screen = rect(-109, -169, 218, 136);
     out.push(art.fill(P(lid), C.bezel, { tint: 0.15 }));
-    out.push(art.marker(P(screen), C.navy, { angle: 32, band: 20, tint: 0.2, opacity: 0.85 }));
+    out.push(art.marker(P(screen), C.screen || C.navy, { angle: 32, band: 20, tint: 0.2, opacity: 0.85 }));
     out.push(art.dots(P(screen), C.paint, { size: 21 * S, r: 2.3 * S }));
     // a little window on the screen
     const win = roundRect(0, -103, 134, 84, 6);
@@ -290,6 +291,11 @@ const DRAW = {
       out.push(art.fill(P(note), C.butter, { tint: 0.15 }), art.outline(P(note), { w: 1.5 }));
       out.push(art.fill(P(curl), mix(C.butter, C.brown, 0.25), { tint: 0.1 }), art.outline(P(curl), { w: 1.1 }));
       pin(-64, -171, C.blue);
+      if (!text) {
+        // no title on the note: a little heart instead
+        const heart = m('M 0 16 C -22 0 -19 -20 -8 -20 C -3 -20 0 -15 0 -11 C 0 -15 3 -20 8 -20 C 19 -20 22 0 0 16 Z');
+        out.push(art.fill(P(heart), C.rose, { tint: 0.2 }), art.outline(P(heart), { w: 1.2 }));
+      }
       const lines = wrapText(text || '', 11).slice(0, 3);
       const size = 12.5;
       lines.forEach((line, i) => {
@@ -327,15 +333,16 @@ export function wrapText(text, max) {
  * Draw the props that are switched on.
  *   show    { laptop: true, boba: false, ... }  (missing = shown)
  *   moved   { boba: { x, y, scale } } to override where something sits
+ *   kit     which hand draws them: makeInk (ink and marker) or makeLoose (pale sketch)
  * Returns { wall, desk, floor } so the scene can layer them around Grace.
  */
-export function props({ cam, seed = 31, prefix = 'prop', show = {}, moved = {}, colors = {}, text = '' } = {}) {
+export function props({ cam, seed = 31, prefix = 'prop', show = {}, moved = {}, colors = {}, text = '', kit = makeInk, kitOptions = {} } = {}) {
   const C = { ...PROP_COLORS, ...colors };
   const layers = { wall: [], desk: [], floor: [] };
   Object.keys(PROPS).forEach((name, i) => {
     if (show[name] === false) return;
     const spot = { ...PROPS[name], ...(moved[name] || {}) };
-    const art = makeInk({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.cream, lineWidth: 2, frame: cam, slip: 1.3 });
+    const art = kit({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.cream, lineWidth: 2, frame: cam, slip: 1.3, ...kitOptions });
     const P = (d) => cam.T(warpPath(d, (x, y) => [spot.x + x * spot.scale, spot.y + y * spot.scale]));
     const drawn = DRAW[name]({ art, P, C, S: spot.scale * cam.zoom, text });
     layers[spot.on].push(art.defs(), ...drawn);

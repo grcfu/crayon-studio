@@ -10,6 +10,7 @@
 import { PALETTE, mix, warpPath, circle, roundRect, pattern } from './crayon.js';
 import { makeInk, subCurve, curvePath } from './ink.js';
 
+
 export const BOARD = { width: 400, top: -44, bottom: 842 };
 
 const CHIN = [200, 177];
@@ -19,7 +20,7 @@ const open = (d) => d.replace(/\s*Z\s*$/, '');
 // everything below the hips is drawn a little shorter than first sketched
 const LEGS = (d) => warpPath(d, (x, y) => [x, y > 430 ? 430 + (y - 430) * 0.88 : y]);
 
-export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt } = {}) {
+export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt, kit = makeInk, kitOptions = {} } = {}) {
   const C = {
     ...PALETTE,
     skin: '#f0c7a3',
@@ -36,7 +37,7 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
     roller: PALETTE.butter,
     ...colors,
   };
-  const art = makeInk({ prefix, seed, paper: C.cream, ink: '#1f1613', lineWidth: 2.1 });
+  const art = kit({ prefix, seed, paper: C.cream, ink: '#1f1613', lineWidth: 2.1, ...kitOptions });
   const { rand } = art;
   const headTilt = tilt ?? (look === 'after' ? -3 : 0);
   const softInk = mix(C.skin, art.ink, 0.55);
