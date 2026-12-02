@@ -96,10 +96,13 @@ export function frames({ episode = 'a day in my life', name = NAME } = {}) {
   const done = page({ subscribed: true, taken: true });
   add(0.4, { look: 'after', show: { ...props }, screen: done, sfx: ['sparkle'] });
 
-  // 10. the episode title types across the top
-  for (let i = 2; i <= episode.length; i += 2) {
+  // 10. the episode title types across the top — always the same eight cuts,
+  //     so a long title types in bigger bursts rather than stretching the intro
+  const step = Math.max(2, Math.ceil(episode.length / 8));
+  for (let i = step; i < episode.length; i += step) {
     add(0.075, { look: 'after', show: { ...props }, screen: done, episode, typed: i, sfx: ['key2'] });
   }
+  add(0.075, { look: 'after', show: { ...props }, screen: done, episode, typed: episode.length, sfx: ['key2'] });
   add(0.7, { look: 'after', show: { ...props }, screen: done, episode });
   return cuts;
 }
