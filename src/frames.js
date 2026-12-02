@@ -33,55 +33,55 @@ export function frames({ episode = 'a day in my life', name = NAME } = {}) {
   const blank = { name: '', picked: null };
   const her = (hold, opts) => add(hold, { show: { ...props }, view: VIEWS.curler, seed: 30, screen: blank, ...opts });
 
-  // 1. the drawing draws itself: paper, then the room in pencil, then colour
+  // 1. the drawing draws itself: paper, then everything in pencil, then colour
   add(0.2, { bare: true });
-  add(0.34, { look: 'none', show: { ...props }, draft: { set: true, props: ALL }, screen: blank });
-  add(0.26, { look: 'none', show: { ...props }, screen: blank });
+  add(0.34, { look: 'before', show: { ...props }, draft: { set: true, grace: true, props: ['pinboard'] }, screen: blank });
+  add(0.3, { look: 'before', show: { ...props }, screen: blank });
 
-  // 2. close on her, drawn the same way, with the last roller still in
-  her(0.2, { look: 'before', draft: { grace: true } });
-  her(0.3, { look: 'before' });
+  // 2. her things arrive, all at once, drawn and then coloured
+  const arriving = Object.keys(NOTHING);
+  for (const n of arriving) delete props[n];
+  add(0.24, { look: 'before', show: { ...props }, draft: { props: arriving }, screen: blank });
+  add(0.28, { look: 'before', show: { ...props }, screen: blank });
 
-  // 3. the roller is pulled out, and her hair comes down
+  // 3. push in: her and the desk, then close on her
+  add(0.24, { look: 'before', show: { ...props }, view: VIEWS.medium, seed: 36, screen: blank });
+  her(0.26, { look: 'before' });
+
+  // 4. the roller is pulled out, and her hair comes down
   her(0.15, { look: 'before', stage: 1 });
   her(0.15, { look: 'before', stage: 2 });
   her(0.18, { look: 'ready', curl: true });
   her(0.26, { look: 'ready' });
 
-  // 4. pull back to the room, and her things all arrive at once
-  add(0.22, { look: 'ready', show: { ...props }, view: VIEWS.medium, seed: 36, screen: blank });
-  add(0.2, { look: 'ready', show: { ...props }, screen: blank });
-  for (const n of Object.keys(NOTHING)) delete props[n];
-  add(0.26, { look: 'ready', show: { ...props }, draft: { props: ALL }, screen: blank });
-  add(0.3, { look: 'ready', show: { ...props }, screen: blank });
+  // 5. across to the desk, so it is clear where we are going, then the screen
+  add(0.24, { look: 'ready', show: { ...props }, view: VIEWS.mid, seed: 47, screen: blank });
+  add(0.26, { look: 'ready', show: { ...props }, view: VIEWS.screen, seed: 54, screen: blank });
 
-  // 5. three cuts in to the laptop
-  ['mid', 'close', 'screen'].forEach((view, i) => {
-    add(view === 'screen' ? 0.26 : 0.22, { look: 'ready', show: { ...props }, view: VIEWS[view], seed: 40 + i * 7, screen: blank });
-  });
-
-  // 6. the channel name types itself, a letter at a time
-  for (let i = 1; i <= name.length; i++) {
-    add(i === name.length ? 0.3 : 0.08, {
+  // 6. the name types itself two letters at a time, and partway through the
+  //    cursor sets off for the subscribe button, arriving as the last letters land
+  // it comes in from below the page and climbs to the button
+  const CURSOR = { 6: [62, -54], 8: [42, -70], 10: [16, -82] };
+  for (let i = 2; i <= name.length; i += 2) {
+    const last = i >= name.length;
+    add(last ? 0.16 : 0.09, {
       look: 'ready',
       show: { ...props },
       view: VIEWS.screen,
       seed: 54,
-      screen: { name: name.slice(0, i), caret: i < name.length, picked: null },
+      screen: { name: name.slice(0, i), caret: !last, picked: null, cursor: CURSOR[i] || null },
     });
   }
 
-  // 7. the subscribe button is clicked
+  // 7. and clicks
   const at = (cursor, extra) => ({ look: 'ready', show: { ...props }, view: VIEWS.screen, seed: 54, screen: { name, picked: null, cursor, ...extra } });
-  add(0.22, at([36, -58]));
-  add(0.18, at([8, -80]));
-  add(0.11, at([8, -80], { squish: 1 }));
-  add(0.34, at([8, -80], { subscribed: true }));
+  add(0.11, at([6, -86], { squish: 1 }));
+  add(0.34, at([6, -86], { subscribed: true }));
 
   // 8. she picks what to wear, then takes it off the screen
   const on = (screen, extra) => ({ look: 'ready', show: { ...props }, view: VIEWS.screen, seed: 54, screen, ...extra });
-  add(0.26, on({ name, subscribed: true, cursor: [-18, -60] }));
-  add(0.26, on(page({ cursor: [-18, -60] })));
+  add(0.26, on({ name, subscribed: true, cursor: [-16, -62] }));
+  add(0.26, on(page({ cursor: [-16, -62] })));
   add(0.24, on(page(), { reach: { pose: 'reach', at: 'card', size: 760, angle: -30 } }));
   add(0.14, on(page(), { reach: { pose: 'pinch', at: 'card', size: 760, angle: -30 } }));
   add(0.28, on(page({ taken: true }), { reach: { pose: 'pinch', at: [1340, 420], size: 760, angle: -30, holding: 'card' } }));
