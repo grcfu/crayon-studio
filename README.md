@@ -9,7 +9,7 @@ Hand-drawn crayon artwork for the **grace fu** YouTube channel: a cartoon charac
 | Path | What it is |
 | --- | --- |
 | `src/crayon.js` | The crayon look: wobbly outlines, slanted colouring streaks, paper showing through. |
-| `src/character.js` | Cartoon Grace in two looks: `before` (hair up in curlers, pajamas) and `after` (blowout, polka-dot dress). |
+| `src/character.js` | Cartoon Grace in two looks: `before` (pajamas, one last roller going in) and `after` (polka-dot dress, blowout finished). |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
 | `sheets/character.png` | Both looks, full length. |
 | `sheets/character-closeup.png` | Both looks, close up. |
