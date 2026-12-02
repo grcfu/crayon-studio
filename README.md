@@ -1,6 +1,6 @@
 # crayon-studio
 
-Hand-drawn crayon artwork for the **grace fu** YouTube channel: a cartoon character, a channel banner, an intro and an end screen. Everything is drawn in code as SVG, so it stays sharp at any size and every colour can be changed.
+Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon character, a channel banner, an intro and an end screen. Everything is drawn in code as SVG, so it stays sharp at any size and every colour can be changed.
 
 ![cartoon grace, before and after](sheets/character-closeup.png)
 
@@ -8,8 +8,9 @@ Hand-drawn crayon artwork for the **grace fu** YouTube channel: a cartoon charac
 
 | Path | What it is |
 | --- | --- |
-| `src/crayon.js` | The crayon look: wobbly outlines, slanted colouring streaks, paper showing through. |
-| `src/character.js` | Cartoon Grace in two looks: `before` (pajamas, one last roller going in) and `after` (polka-dot dress, blowout finished). |
+| `src/ink.js` | The ink-and-marker look: pen strokes that swell and taper, outlines made of separate strokes, marker washes with uneven coverage. |
+| `src/crayon.js` | Shared helpers (palette, colour mixing, shapes, dot and stripe patterns) and an earlier crayon look. |
+| `src/character.js` | Grace in two looks: `before` (pajamas, both hands lifting one last roller) and `after` (polka-dot dress, blowout finished, boba). |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
 | `sheets/character.png` | Both looks, full length. |
 | `sheets/character-closeup.png` | Both looks, close up. |

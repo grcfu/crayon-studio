@@ -10,7 +10,7 @@ import { PALETTE } from '../src/crayon.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scale = 1;
 const W = 1240;
-const baseline = 1040;
+const baseline = 1100;
 const H = baseline + 190;
 const font = `font-family="DM Sans, Helvetica, Arial, sans-serif"`;
 
