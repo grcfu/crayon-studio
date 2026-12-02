@@ -28,3 +28,18 @@ export function fitText(text, width, max) {
 export function escapeXml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
+
+/**
+ * Text drawn on a surface that is lying at an angle to the camera.
+ * `pt(x, y)` turns a point on that surface into a point on the frame; three
+ * of them give the matrix that puts the letters on the same slant.
+ */
+export function textAt(pt, x, y, size, text, { fill = '#2f1f14', anchor = 'middle', weight = 700, opacity = 1 } = {}) {
+  if (!text) return '';
+  const u = Math.max(1, size);
+  const o = pt(x, y);
+  const a = pt(x + u, y);
+  const b = pt(x, y + u);
+  const m = [(a[0] - o[0]) / u, (a[1] - o[1]) / u, (b[0] - o[0]) / u, (b[1] - o[1]) / u, o[0], o[1]];
+  return `<g transform="matrix(${m.map((n) => n.toFixed(4)).join(' ')})"><text x="0" y="0" text-anchor="${anchor}" font-family="${FONT}" font-weight="${weight}" font-size="${size}" fill="${fill}"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${escapeXml(text)}</text></g>`;
+}

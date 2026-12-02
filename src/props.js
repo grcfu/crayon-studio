@@ -5,6 +5,7 @@
 
 import { PALETTE, mix, circle, roundRect, warpPath } from './crayon.js';
 import { makeInk } from './ink.js';
+import { textAt } from './type.js';
 import { rect, ROOM_COLORS } from './room.js';
 
 export const PROP_COLORS = {
@@ -36,7 +37,7 @@ export const PROPS = {
 /** How each thing is drawn, around its own origin. */
 export const DRAW = {
   // ------------------------------------------------------------------ laptop
-  laptop({ art, P, C, S }) {
+  laptop({ art, P, C, S, pt, name = 'itsgracefu', subscribed = false, cursor = null, squish = 0 }) {
     const out = [];
     const pen = (d, o) => art.line(P(d), o);
     out.push(art.marker(P('M -132 2 L 150 2 L 162 11 L -124 11 Z'), C.woodDark, { under: false, opacity: 0.4, angle: 2, band: 8 }));
@@ -45,16 +46,30 @@ export const DRAW = {
     out.push(art.fill(P(lid), C.bezel, { tint: 0.15 }));
     out.push(art.marker(P(screen), C.screen || C.navy, { angle: 32, band: 20, tint: 0.2, opacity: 0.85 }));
     out.push(art.dots(P(screen), C.paint, { size: 21 * S, r: 2.3 * S }));
-    // a little window on the screen
+    // the channel page on the screen
     const win = roundRect(0, -103, 134, 84, 6);
     out.push(art.flat(P(win), C.cream));
-    out.push(art.flat(P('M -61 -145 L 61 -145 Q 67 -145 67 -139 L 67 -128 L -67 -128 L -67 -139 Q -67 -145 -61 -145 Z'), C.blue));
+    out.push(art.flat(P('M -61 -145 L 61 -145 Q 67 -145 67 -139 L 67 -128 L -67 -128 L -67 -139 Q -67 -145 -61 -145 Z'), C.tabBar || C.blue));
     for (const [x, col] of [[-57, C.rose], [-48, C.butter], [-39, C.paint]]) out.push(art.flat(P(circle(x, -136.5, 2.6)), col));
-    const bar = roundRect(0, -104, 98, 17, 8.5);
-    out.push(art.flat(P(bar), C.paint), art.outline(P(bar), { w: 1.1 }));
-    out.push(pen('M -40 -104 L -12 -104', { w: 1.6, color: C.navy, taper: 'soft' }));
-    for (const [x, col] of [[-36, C.butter], [-12, C.blue], [12, C.rose], [36, C.navy]]) out.push(art.flat(P(roundRect(x, -78, 15, 13, 3)), col));
+    // the channel name, and the subscribe button under it
+    if (pt) {
+      out.push(textAt(pt, 0, -106, 19, name, { fill: C.screenText || C.woodDark }));
+      const bw = subscribed ? 62 : 54;
+      const btn = roundRect(0, -86, bw * (1 - squish * 0.1), 17 * (1 - squish * 0.3), 8);
+      out.push(art.fill(P(btn), subscribed ? C.paint : C.butterBtn || C.butter, { tint: 0.12 }), art.outline(P(btn), { w: 1.3 }));
+      out.push(textAt(pt, subscribed ? 5 : 0, -82, 9.5, subscribed ? 'subscribed' : 'subscribe', { fill: C.screenText || C.woodDark }));
+      if (subscribed) {
+        const heart = 'M -19 -82 C -25 -87 -24 -93 -20 -93 C -18.5 -93 -18 -91.5 -18 -90.5 C -18 -91.5 -17.5 -93 -16 -93 C -12 -93 -11 -87 -17 -82 Z';
+        out.push(art.fill(P(heart), C.rose, { tint: 0.15 }), art.outline(P(heart), { w: 1 }));
+      }
+    }
+    for (const [x, col] of [[-36, C.butter], [-12, C.blue], [12, C.rose], [36, C.navy]]) out.push(art.flat(P(roundRect(x, -68, 15, 13, 3)), col));
     out.push(art.outline(P(win), { w: 1.3 }), pen('M -67 -128 L 67 -128', { w: 1, taper: 'soft' }));
+    if (cursor) {
+      const [cx, cy] = cursor;
+      const arrow = `M ${cx} ${cy} L ${cx} ${cy + 13} L ${cx + 3.4} ${cy + 9.6} L ${cx + 5.6} ${cy + 14.4} L ${cx + 8.2} ${cy + 13.2} L ${cx + 6} ${cy + 8.6} L ${cx + 10.4} ${cy + 8.2} Z`;
+      out.push(art.flat(P(arrow), '#fdfaf2'), art.outline(P(arrow), { w: 1.2 }));
+    }
     out.push(pen('M -100 -160 L -70 -160', { w: 2, color: C.paint, opacity: 0.5 }));
     out.push(art.outline(P(lid), { w: 2 }));
     // the keyboard half, seen from just above

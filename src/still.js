@@ -61,6 +61,9 @@ function propColors(C) {
     cork: mix(C.honey, C.paper, 0.3),
     corkDark: C.woodDeep,
     screen: C.butter,
+    tabBar: mix(C.honey, C.butter, 0.5),
+    screenText: mix(C.woodDark, '#2f1f14', 0.4),
+    butterBtn: C.honey,
     leaf: C.leaf,
     leafDark: mix(C.leaf, C.woodDeep, 0.3),
     glass: C.glow,
@@ -88,7 +91,7 @@ function paper(prefix, C) {
  * The title across the top, typed one letter at a time.
  *   typed  how many letters are showing (leave out for all of them)
  */
-export function title(text, { typed, prefix = 't', colors = SET_COLORS } = {}) {
+export function title(text, { typed, prefix = 't', colors = SET_COLORS, color } = {}) {
   if (!text) return '';
   const full = text.toLowerCase();
   const shown = typed === undefined ? full : full.slice(0, Math.max(0, typed));
@@ -96,7 +99,7 @@ export function title(text, { typed, prefix = 't', colors = SET_COLORS } = {}) {
   const y = 148;
   const w = textWidth(full, size);
   const x = FRAME.width / 2 - w / 2;
-  const ink = mix(colors.woodDark, '#2f1f14', 0.45);
+  const ink = color || mix(colors.woodDark, '#2f1f14', 0.45);
   let s = `<text x="${x.toFixed(1)}" y="${y}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
   if (typed !== undefined && typed <= full.length) {
     const cx = x + textWidth(shown, size) + size * 0.06;
@@ -127,6 +130,8 @@ export function still({
   hand = 'loose',
   graceColors = null,
   colors = {},
+  titleColor = null,
+  screen = {},
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
   const PC = propColors(C);
@@ -146,8 +151,12 @@ export function still({
     const plane = spot.on === 'sideWall' ? cam.side(spot.X) : cam.facing(spot.Z);
     const toPlane = spot.on === 'sideWall' ? (x, y) => [spot.Z + x * spot.cm, spot.Y - y * spot.cm] : (x, y) => [spot.X + x * spot.cm, spot.Y - y * spot.cm];
     const P = (d) => plane(warpPath(d, toPlane));
+    const pt = (x, y) => {
+      const [a, b] = toPlane(x, y);
+      return plane(`M ${a} ${b}`).match(/-?\d+(\.\d+)?/g).map(Number);
+    };
     const S = spot.cm * cam.scale(spot.X, spot.Y, spot.Z);
-    const drawn = [art.defs(), ...DRAW[name]({ art, P, C: PC, S, text: '' })].join('\n');
+    const drawn = [art.defs(), ...DRAW[name]({ art, P, pt, C: PC, S, text: '', ...(name === 'laptop' ? screen : {}) })].join('\n');
     (spot.Z > grace.Z ? infront : behind).push(drawn);
   });
   parts.push(behind.join('\n'));
@@ -157,7 +166,7 @@ export function still({
     const feet = cam.project(grace.X, 0, grace.Z);
     const head = cam.project(grace.X, 165, grace.Z);
     const k = Math.hypot(head[0] - feet[0], head[1] - feet[1]) / (SOLES - CROWN);
-    const dressed = look === 'before' ? { pajama: mix(C.butter, C.paper, 0.35), pajamaTrim: C.honey, roller: C.honey } : {};
+    const dressed = look === 'before' ? { pajama: mix(C.honey, C.butter, 0.5), pajamaTrim: C.woodDeep, roller: C.woodDeep } : {};
     const fig = character({
       look,
       seed: seed + 3,
@@ -180,7 +189,7 @@ export function still({
     );
   }
   parts.push(infront.join('\n'));
-  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C }));
+  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor }));
   parts.push(page.over);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FRAME.width} ${FRAME.height}" width="${FRAME.width}" height="${FRAME.height}">
