@@ -1,70 +1,73 @@
 // character.js
-// Cartoon Grace, drawn from simple paths.
+// Cartoon Grace, drawn from hand-written paths on a 400 x 910 board.
 //
-//   look:  'before' = hair curlers + pajamas      'after' = blowout + polka-dot dress
-//   style: one of STYLES below (how she is proportioned and outlined)
+//   look: 'before' = hair up in curlers + pajamas
+//         'after'  = blowout + navy polka-dot dress
 //
-// The drawing is designed on a 400-wide board. The head and the body are each
-// stretched by the style, so one set of paths gives three different characters.
+// Everything is plain path data, so any colour can be swapped (see `colors`)
+// and the same drawing can be redrawn with a new wobble for each frame (`seed`).
 
 import { PALETTE, makeCrayon, mix, warpPath, circle, roundRect, pattern } from './crayon.js';
 
-export const STYLES = {
-  storybook: { label: 'storybook', head: 1.08, bodyW: 1.0, bodyH: 0.76, lineWidth: 6, outline: true, face: 'dots' },
-  sketch: { label: 'fashion sketch', head: 0.8, bodyW: 0.86, bodyH: 1.08, lineWidth: 3.4, outline: true, face: 'lashes' },
-  soft: { label: 'soft crayon', head: 0.95, bodyW: 0.96, bodyH: 0.9, lineWidth: 0, outline: false, face: 'smile' },
-};
+export const BOARD = { width: 400, top: 4, bottom: 898 };
+const HEAD_SCALE = 1.12;
 
-const NECK_Y = 270; // the head scales around the chin, the body stretches down from it
-const HAIR_LENGTH = 0.78; // how far the hair hangs, as a share of the body stretch
+const mirror = (d) => warpPath(d, (x, y) => [400 - x, y]);
+const open = (d) => d.replace(/\s*Z\s*$/, '');
 
-export function character({ style = 'storybook', look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt } = {}) {
-  const S = STYLES[style];
-  const C = { ...PALETTE, pajama: PALETTE.blue, pajamaTrim: PALETTE.navy, dress: PALETTE.navy, ...colors };
-  const pen = makeCrayon({ prefix, seed, lineWidth: S.lineWidth, outline: S.outline, lineColor: C.brown, paper: C.cream });
-  const headTilt = tilt ?? (look === 'after' ? -4 : 3);
+export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt } = {}) {
+  const C = {
+    ...PALETTE,
+    hair: '#2e2019',
+    pajama: PALETTE.blue,
+    pajamaTrim: PALETTE.navy,
+    dress: PALETTE.navy,
+    curlerA: PALETTE.butter,
+    curlerB: PALETTE.blue,
+    ...colors,
+  };
+  const LW = 3;
+  const ink = mix(C.brown, C.hair, 0.45);
+  const pen = makeCrayon({ prefix, seed, lineWidth: LW, lineColor: ink, paper: C.cream, wobble: 2 });
+  const headTilt = tilt ?? (look === 'after' ? -3 : 2.5);
 
-  // three ways of placing a point: on the head, on the body, or on the long hair
-  const hp = (x, y) => [200 + (x - 200) * S.head, NECK_Y + (y - NECK_Y) * S.head];
-  const bp = (x, y) => [200 + (x - 200) * S.bodyW, NECK_Y + (y - NECK_Y) * S.bodyH];
-  const hairY = (y) => (y <= NECK_Y ? hp(0, y)[1] : NECK_Y + (y - NECK_Y) * S.bodyH * HAIR_LENGTH);
-  const H = (d) => warpPath(d, hp);
-  const B = (d) => warpPath(d, bp);
-  const HAIR = (d) => warpPath(d, (x, y) => [hp(x, 0)[0], hairY(y)]);
-  const LOCK = (d) => warpPath(d, (x, y) => [bp(x, 0)[0], hairY(y)]); // hair that rests on the shoulder
-
-  const hs = S.head; // sizes on the face scale with the head
-  const fw = (S.outline ? S.lineWidth * 0.62 : 3.6) * Math.max(hs, 0.85); // face line width
-  const ink = C.hair;
+  const shade = mix(C.skin, C.brown, 0.42); // soft lines on skin
   const hairOpts = { dense: true, tint: 0.3 };
-  const strand = { color: mix(C.hair, C.brown, 0.8), w: Math.max(fw * 0.9, 2.8), always: true };
+  const strand = { color: mix(C.hair, C.brown, 0.85), w: 2.2 };
+  const fine = (d, color = ink, w = 1.8) => pen.stroke(d, { color, w });
 
   const back = []; // hair behind everything (tilts with the head)
   const body = [];
-  const head = []; // face and the hair around it (tilts)
-  const front = []; // things held in front
+  const head = []; // face and hair around it (tilts)
+  const locks = []; // hair that falls in front of the shoulders (tilts)
+  const front = []; // the drink and the fingers around it
 
-  const dots = pattern(`${prefix}-dots`, 'dots', C.white, { size: 24 * S.bodyW, weight: 3.3 * S.bodyW });
-  const stripes = pattern(`${prefix}-stripes`, 'stripes', C.white, { size: 15 * S.bodyW, weight: 3.2 });
+  const dots = pattern(`${prefix}-dots`, 'dots', C.white, { size: 17, weight: 2.3 });
+  const stripes = pattern(`${prefix}-stripes`, 'stripes', C.white, { size: 12, weight: 2.6 });
 
-  const armW = 22 * S.bodyW;
-  const armHolding = B('M 250 314 C 264 344 282 374 296 400 C 310 378 322 352 330 326');
+  // ---------- arms (each is one closed shape: arm and hand together) ----------
+  // The outline is left open where the arm meets the shoulder, so no line
+  // cuts across the skin there.
+  const armHolding =
+    'M 254 220 C 260 222 263 226 264 232 C 274 262 285 292 294 317 C 299 300 304 282 309 262 ' +
+    'C 306 250 305 236 307 222 C 309 210 320 206 327 213 C 333 220 333 240 331 250 C 329 258 326 262 323 266 ' +
+    'C 319 296 311 328 304 356 C 300 366 288 364 283 355 C 271 322 254 290 240 266 Z';
+  const armOnHip =
+    'M 146 220 C 138 228 134 240 131 254 C 122 284 108 318 98 346 C 94 356 96 366 103 361 ' +
+    'C 118 376 136 394 150 409 C 153 420 162 428 172 431 C 181 433 187 427 185 419 C 181 410 172 402 162 398.6 ' +
+    'C 148 382 134 366 121 351 C 134 318 150 290 160 266 Z';
+  const armRelaxed =
+    'M 146 220 C 135 232 132 264 131 300 C 130 326 128 348 127 372 C 126 400 124 430 124 456 ' +
+    'C 121 472 121 490 127 502 C 132 510 140 509 143 501 C 147 488 146 472 143 456 ' +
+    'C 146 430 150 400 152 372 C 154 346 158 312 161 270 Z';
+  const arm = (d) => pen.shape(d, C.skin, { lineD: open(d) });
 
   // ---------- hair behind the head ----------
   if (look === 'after') {
-    // the blowout: lifted at the crown, tucked in at the neck, a big curl at the end.
-    // (her other side falls forward over the shoulder, see the front lock below)
     back.push(
       pen.shape(
-        HAIR('M 200 76 C 140 70 92 122 94 196 C 95 236 100 262 104 292 C 108 316 124 334 146 340 L 158 344 L 242 344 L 254 350 C 248 364 250 382 262 392 C 284 410 322 400 326 368 C 330 338 310 320 302 292 C 296 262 305 236 306 196 C 308 122 260 70 200 76 Z'),
-        C.hair,
-        hairOpts,
-      ),
-    );
-  } else {
-    back.push(
-      pen.shape(
-        HAIR('M 200 98 C 144 94 110 138 112 200 C 113 250 110 300 108 352 C 107 380 120 396 140 390 L 160 370 L 240 370 L 260 390 C 280 396 293 380 292 352 C 290 300 287 250 288 200 C 290 138 256 94 200 98 Z'),
+        'M 200 42 C 166 38 142 60 140 102 C 138 130 146 152 142 178 C 139 198 130 212 128 232 C 126 256 136 274 152 278 ' +
+          'L 248 278 C 264 274 274 256 272 232 C 270 212 261 198 258 178 C 254 152 262 130 260 102 C 258 60 234 38 200 42 Z',
         C.hair,
         hairOpts,
       ),
@@ -73,162 +76,174 @@ export function character({ style = 'storybook', look = 'after', seed = 4, prefi
 
   // ---------- body ----------
   if (look === 'after') {
-    body.push(pen.limb(armHolding, C.skin, armW));
-    // feet first, so the hem sits over the ankles
-    body.push(pen.limb(B('M 186 738 L 186 770'), C.skin, 15 * S.bodyW), pen.limb(B('M 214 738 L 214 770'), C.skin, 15 * S.bodyW));
-    body.push(pen.shape(circle(...bp(182, 780), 20 * S.bodyW, 8.5), mix(C.brown, C.cream, 0.15)));
-    body.push(pen.shape(circle(...bp(218, 780), 20 * S.bodyW, 8.5), mix(C.brown, C.cream, 0.15)));
+    // sandals peek out under the hem
+    const foot = 'M 178 848 L 178 874 C 174 884 176 892 186 892 C 196 892 199 886 197 876 L 195 848 Z';
+    body.push(pen.shape(foot, C.skin), pen.shape(mirror(foot), C.skin));
+    body.push(pen.stroke('M 176 878 L 198 877', { color: C.brown, w: 3.4 }), pen.stroke(mirror('M 176 878 L 198 877'), { color: C.brown, w: 3.4 }));
 
-    body.push(pen.shape(B('M 187 252 L 187 292 L 213 292 L 213 252 Z'), C.skin));
-    body.push(pen.shape(B('M 186 282 C 172 294 152 298 142 308 C 138 318 142 334 148 346 L 252 346 C 258 334 262 318 258 308 C 248 298 228 294 214 282 Z'), C.skin));
+    // neck, shoulders and chest
+    body.push(
+      pen.shape(
+        'M 188 164 L 188 198 C 176 206 160 212 148 218 C 142 222 142 232 146 240 L 158 268 L 164 300 L 236 300 L 242 268 L 254 240 C 258 232 258 222 252 218 C 240 212 224 206 212 198 L 212 164 Z',
+        C.skin,
+      ),
+    );
+    body.push(fine('M 172 222 Q 184 227 194 224', shade, 1.5), fine(mirror('M 172 222 Q 184 227 194 224'), shade, 1.5));
 
-    const dress = B('M 150 326 C 154 352 160 376 164 398 C 150 470 118 640 100 742 C 150 758 250 758 300 742 C 282 640 250 470 236 398 C 240 376 246 352 250 326 L 233 316 L 200 350 L 167 316 Z');
+    const dress =
+      'M 172 250 C 166 256 161 262 158 270 C 162 300 168 330 172 356 C 164 380 156 404 152 430 C 138 560 118 720 104 850 ' +
+      'C 136 864 170 856 200 864 C 230 856 264 864 296 850 C 282 720 262 560 248 430 C 244 404 236 380 228 356 ' +
+      'C 232 330 238 300 242 270 C 239 262 234 256 228 250 C 220 262 210 274 200 284 C 190 274 180 262 172 250 Z';
     body.push(dots.def, pen.shape(dress, C.dress, { overlay: dots.overlay(dress), tint: 0.3, dense: true }));
-    body.push(pen.stroke(B('M 166 399 Q 200 409 234 399'), { w: fw * 0.9 }));
-    body.push(pen.limb(B('M 167 316 L 178 288'), C.dress, 4, { lw: 0 }), pen.limb(B('M 233 316 L 222 288'), C.dress, 4, { lw: 0 }));
+    const fold = { color: mix(C.dress, C.cream, 0.28), w: 1.8 };
+    body.push(pen.stroke('M 173 357 Q 200 365 227 357', fold));
+    body.push(pen.stroke('M 190 374 C 184 520 174 700 166 856', fold), pen.stroke('M 214 378 C 222 520 236 700 244 858', fold));
+    body.push(pen.stroke('M 232 460 C 244 580 260 730 270 856', fold));
+    body.push(pen.stroke('M 173 251 L 178 208', { color: C.dress, w: 3.2 }), pen.stroke('M 227 251 L 222 208', { color: C.dress, w: 3.2 }));
     // necklace
-    body.push(pen.stroke(B('M 187 286 Q 200 305 213 286'), { color: C.gold, w: 2.4, always: true }));
-    body.push(pen.solid(circle(...bp(200, 298), 3.4), C.gold));
-    // hand on hip, in front of the dress
-    body.push(pen.limb(B('M 150 314 C 130 330 106 356 100 384 C 122 398 146 410 166 418'), C.skin, armW));
-  } else {
-    body.push(pen.limb(B('M 150 314 C 138 350 132 390 130 430 C 129 446 128 458 128 468'), C.skin, armW));
-    body.push(pen.limb(armHolding, C.skin, armW));
-    body.push(pen.shape(B('M 187 252 L 187 300 L 213 300 L 213 252 Z'), C.skin));
-    // a bit of chest, so the open collar shows skin and not the hair behind
-    body.push(pen.shape(B('M 186 284 C 176 292 168 298 164 306 L 172 336 L 228 336 L 236 306 C 232 298 224 292 214 284 Z'), C.skin, { line: false }));
+    body.push(pen.stroke('M 189 203 Q 200 220 211 203', { color: C.gold, w: 1.7 }), pen.solid(circle(200, 212.5, 2.6), C.gold));
 
-    // slippers peek out from under the pajama legs
-    body.push(pen.shape(circle(...bp(166, 776), 30 * S.bodyW, 13), C.butter));
-    body.push(pen.shape(circle(...bp(234, 776), 30 * S.bodyW, 13), C.butter));
-    const pants = B('M 144 470 C 142 560 138 660 136 752 L 192 756 L 199 566 L 201 566 L 208 756 L 264 752 C 262 660 258 560 256 470 Z');
+    // arms go on after the dress, so the hand rests on the hip in front of it
+    body.push(arm(armOnHip), fine('M 166 410 L 177 425', shade, 1.5), fine('M 160 416 L 169 429', shade, 1.5));
+    body.push(arm(armHolding));
+  } else {
+    body.push(arm(armRelaxed), fine('M 130 490 L 131 503', shade, 1.5), fine('M 136 492 L 136 506', shade, 1.5));
+    body.push(fine('M 144 464 C 151 470 151 482 146 488', ink, 1.8));
+    body.push(arm(armHolding));
+    // neck and the bit of chest inside the open collar
+    body.push(pen.shape('M 188 164 L 188 206 C 182 214 176 224 176 238 L 224 238 C 224 224 218 214 212 206 L 212 164 Z', C.skin));
+
+    // slippers
+    body.push(pen.shape(circle(168, 882, 30, 11), C.butter), pen.shape(circle(232, 882, 30, 11), C.butter));
+    const pants = 'M 152 432 C 150 540 146 700 142 868 L 194 870 L 199 514 L 201 514 L 206 870 L 258 868 C 254 700 250 540 248 432 Z';
     body.push(stripes.def, pen.shape(pants, C.pajama, { overlay: stripes.overlay(pants), tint: 0.35 }));
 
-    const shirt = B('M 152 300 C 140 304 130 312 126 322 L 114 366 L 140 376 L 147 352 L 142 480 C 170 490 230 490 258 480 L 253 352 L 260 376 L 286 366 L 274 322 C 270 312 260 304 248 300 L 216 290 L 200 320 L 184 290 Z');
+    const shirt =
+      'M 176 204 C 166 208 154 214 146 220 C 138 226 134 236 132 248 L 124 294 L 152 302 L 158 276 C 158 330 156 388 152 440 ' +
+      'C 180 448 220 448 248 440 C 244 388 242 330 242 276 L 248 302 L 276 294 L 268 248 C 266 236 262 226 254 220 C 246 214 234 208 224 204 L 200 240 Z';
     body.push(pen.shape(shirt, C.pajama, { overlay: stripes.overlay(shirt), tint: 0.35 }));
-    body.push(pen.stroke(B('M 200 320 L 200 484'), { w: fw }));
-    body.push(pen.shape(B('M 184 290 L 200 320 L 176 326 L 168 300 Z'), C.pajama, { tint: 0.2 }));
-    body.push(pen.shape(B('M 216 290 L 200 320 L 224 326 L 232 300 Z'), C.pajama, { tint: 0.2 }));
-    body.push(pen.limb(B('M 115 366 L 139 375'), C.pajamaTrim, 3.5, { lw: 0 }), pen.limb(B('M 285 366 L 261 375'), C.pajamaTrim, 3.5, { lw: 0 }));
-    for (const y of [352, 396, 440]) body.push(pen.solid(circle(...bp(200, y), 4.4), C.pajamaTrim));
-    body.push(pen.limb(B('M 144 479 C 172 489 228 489 256 479'), C.pajamaTrim, 3.5, { lw: 0 }));
+    body.push(fine('M 200 240 L 200 442', ink, 1.8));
+    const collar = 'M 176 204 L 200 240 L 181 251 L 166 216 Z';
+    body.push(pen.shape(collar, C.pajama, { tint: 0.2 }), pen.shape(mirror(collar), C.pajama, { tint: 0.2 }));
+    const trim = { color: C.pajamaTrim, w: 2.6 };
+    body.push(pen.stroke('M 125 294 L 151 301.5', trim), pen.stroke(mirror('M 125 294 L 151 301.5'), trim));
+    body.push(pen.stroke('M 153 439 C 180 447 220 447 247 439', trim));
+    body.push(pen.stroke('M 216 298 L 236 298 L 235 318 Q 226 322 217 318 Z', { color: ink, w: 1.6 }), pen.stroke('M 216 302 L 236 302', trim));
+    for (const y of [272, 314, 356, 398]) body.push(pen.solid(circle(200, y, 3.2), C.pajamaTrim));
   }
 
   // ---------- face ----------
-  head.push(pen.shape(H('M 126 186 C 124 128 160 104 200 104 C 240 104 276 128 274 186 C 273 232 240 268 200 268 C 160 268 127 232 126 186 Z'), C.skin));
-  if (!S.outline) {
-    // no outlines in this style, so a soft shadow separates the chin from the neck
-    head.push(pen.stroke(H('M 150 246 C 166 266 234 266 250 246'), { color: mix(C.skin, C.brown, 0.3), w: 3, always: true }));
-  }
-  head.push(pen.shape(circle(...hp(151, 226), 13 * hs), C.blush, { line: false, under: false, opacity: 0.75 }));
-  head.push(pen.shape(circle(...hp(249, 226), 13 * hs), C.blush, { line: false, under: false, opacity: 0.75 }));
+  head.push(
+    pen.shape(
+      'M 158 118 C 157 92 176 70 200 70 C 224 70 243 92 242 118 C 242 138 235 153 225 163 C 217 171 208 175 200 175 C 192 175 183 171 175 163 C 165 153 158 138 158 118 Z',
+      C.skin,
+    ),
+  );
+  head.push(pen.shape(circle(170, 145, 11, 7), C.blush, { line: false, under: false, opacity: 0.5 }));
+  head.push(pen.shape(circle(230, 145, 11, 7), C.blush, { line: false, under: false, opacity: 0.5 }));
 
-  for (const side of [-1, 1]) {
-    const ex = 200 + side * 30;
-    if (S.face === 'dots') {
-      head.push(pen.solid(circle(...hp(ex, 201), 7.6 * hs, 10.6 * hs), ink));
-      head.push(pen.solid(circle(...hp(ex - 2.5, 196.5), 2.6 * hs), C.white));
-      head.push(pen.stroke(H(`M ${ex + side * 6} 192 L ${ex + side * 13} 187`), { color: ink, w: fw * 0.7, always: true }));
-      head.push(pen.stroke(H(`M ${ex + side * 8} 197 L ${ex + side * 15} 195`), { color: ink, w: fw * 0.7, always: true }));
-      head.push(pen.stroke(H(`M ${ex - 12} 180 Q ${ex} 173 ${ex + 12} 179`), { color: ink, w: fw * 0.8, always: true }));
-    } else if (S.face === 'lashes') {
-      head.push(pen.solid(circle(...hp(ex, 202), 7.4 * hs, 8.8 * hs), ink));
-      head.push(pen.solid(circle(...hp(ex - 2.4, 198.5), 2.5 * hs), C.white));
-      head.push(pen.stroke(H(`M ${ex - 13} 201 Q ${ex} 187 ${ex + 13} 199`), { color: ink, w: fw * 1.25, always: true }));
-      head.push(pen.stroke(H(`M ${ex + side * 12} 198 L ${ex + side * 19} 191`), { color: ink, w: fw, always: true }));
-      head.push(pen.stroke(H(`M ${ex + side * 8} 193 L ${ex + side * 13} 185`), { color: ink, w: fw, always: true }));
-      head.push(pen.stroke(H(`M ${ex - 14} 178 Q ${ex + side * 2} 169 ${ex + 14} 176`), { color: ink, w: fw, always: true }));
-    } else {
-      head.push(pen.stroke(H(`M ${ex - 11} 204 Q ${ex} 191 ${ex + 11} 204`), { color: ink, w: fw * 1.15, always: true }));
-      head.push(pen.stroke(H(`M ${ex - 12} 181 Q ${ex} 175 ${ex + 12} 180`), { color: ink, w: fw * 0.8, always: true }));
-    }
-  }
-
-  if (S.face === 'lashes') {
-    head.push(pen.stroke(H('M 199 216 Q 205 225 198 227'), { color: mix(C.skin, C.brown, 0.55), w: fw * 0.9, always: true }));
-    head.push(pen.solid(H('M 183 236 Q 192 232 200 236 Q 208 232 217 236 Q 200 256 183 236 Z'), C.rose));
-    head.push(pen.stroke(H('M 183 236 Q 200 243 217 236'), { color: mix(C.rose, C.brown, 0.55), w: fw * 0.75, always: true }));
-  } else if (S.face === 'dots') {
-    head.push(pen.stroke(H('M 197 222 Q 200 226 203 222'), { color: mix(C.skin, C.brown, 0.6), w: fw * 0.7, always: true }));
-    head.push(pen.solid(H('M 185 236 Q 200 240 215 236 Q 200 256 185 236 Z'), C.rose));
-    head.push(pen.stroke(H('M 185 236 Q 200 240 215 236 Q 200 256 185 236 Z'), { color: ink, w: fw * 0.7, always: true }));
-  } else {
-    head.push(pen.stroke(H('M 189 236 Q 200 247 211 236'), { color: ink, w: fw, always: true }));
-  }
-
-  // ---------- hair in front ----------
-  if (look === 'after') {
-    // face-framing pieces that flick out at the cheek
-    head.push(pen.shape(H('M 204 96 C 168 88 124 116 118 176 C 116 202 122 224 110 250 C 130 246 142 222 146 196 C 152 164 174 138 204 124 Z'), C.hair, hairOpts));
-    head.push(pen.shape(H('M 204 96 C 244 88 280 118 284 176 C 286 202 280 224 292 250 C 272 246 260 222 256 196 C 250 164 232 138 204 124 Z'), C.hair, hairOpts));
-    head.push(pen.stroke(H('M 196 100 C 170 104 148 120 136 146'), strand), pen.stroke(H('M 212 100 C 238 104 258 120 270 146'), strand));
-    // the sweep of each curl
-    back.push(pen.stroke(HAIR('M 298 300 C 308 322 318 338 318 358'), strand));
-    back.push(pen.stroke(HAIR('M 310 372 C 300 392 278 394 266 382'), strand));
-  } else {
-    head.push(pen.shape(H('M 124 190 C 122 134 160 100 200 100 C 240 100 278 134 276 190 C 262 152 234 134 200 134 C 166 134 138 152 124 190 Z'), C.hair, hairOpts));
-    // curlers: three across the top, one tucked by each ear
-    const curler = (d, color, marks) => {
-      head.push(pen.shape(d, color, { tint: 0.25 }));
-      for (const m of marks) head.push(pen.stroke(m, { color: mix(color, C.brown, 0.45), w: Math.max(fw * 0.8, 2.6), always: true }));
-    };
-    const top = [
-      [146, 106, -30, C.butter],
-      [254, 106, 30, C.butter],
-      [200, 86, 0, C.blue],
+  // one eye, drawn for her right and then flipped for her left
+  const eye = (flip) => {
+    const m = flip ? mirror : (d) => d;
+    const x = (v) => (flip ? 400 - v : v);
+    return [
+      pen.solid(m('M 170.5 128.5 Q 181 115.5 193 127 Q 182 135.5 170.5 128.5 Z'), '#fffdf8'),
+      pen.solid(circle(x(182.5), 126.3, 5.6), mix(C.hair, C.brown, 0.25)),
+      pen.solid(circle(x(180.6), 124.2, 1.8), '#ffffff'),
+      pen.stroke(m('M 169.5 129 Q 181 114.5 193.5 127'), { color: C.hair, w: 2.8 }),
+      pen.stroke(m('M 169.5 129 Q 166 127.5 163 123.5'), { color: C.hair, w: 2.2 }),
+      pen.stroke(m('M 168 112 Q 180 105.5 193 110'), { color: mix(C.hair, C.brown, 0.6), w: 2.2 }),
     ];
-    for (const [cx, cy, deg, color] of top) {
-      const [x, y] = hp(cx, cy);
-      const w = 64 * hs;
-      const h = 40 * hs;
-      const a = (deg * Math.PI) / 180;
-      const mark = (t) => {
-        const px = x + Math.cos(a) * t * w;
-        const py = y + Math.sin(a) * t * w;
-        const nx = -Math.sin(a) * h * 0.26;
-        const ny = Math.cos(a) * h * 0.26;
-        return `M ${(px - nx).toFixed(1)} ${(py - ny).toFixed(1)} L ${(px + nx).toFixed(1)} ${(py + ny).toFixed(1)}`;
-      };
-      curler(roundRect(x, y, w, h, h * 0.45, deg), color, [mark(-0.2), mark(0), mark(0.2)]);
-    }
-    for (const cx of [104, 296]) {
-      const [x, y] = hp(cx, 192);
-      curler(circle(x, y, 22 * hs), C.blue, [circle(x, y, 9 * hs)]);
-    }
-  }
+  };
+  head.push(...eye(false), ...eye(true));
+  head.push(fine('M 196.5 146 Q 200 149.5 203.5 146', shade, 1.7));
+  // a closed-lip smile
+  head.push(pen.solid('M 187 157 Q 194 153.5 200 156.5 Q 206 153.5 213 157 Q 200 162 187 157 Z', C.rose));
+  head.push(pen.solid('M 188.5 158.5 Q 200 171 211.5 158.5 Q 200 163 188.5 158.5 Z', mix(C.rose, C.blush, 0.45)));
+  head.push(fine('M 185.5 155.5 Q 200 164.5 214.5 155.5', mix(C.rose, C.hair, 0.45), 1.5));
 
-  // ---------- in front of everything ----------
+  // ---------- hair around the face ----------
   if (look === 'after') {
-    // one curl falls forward over the shoulder
-    front.push(pen.shape(LOCK('M 106 226 C 96 256 100 284 108 302 C 116 322 108 344 90 354 C 102 380 146 386 166 360 C 178 340 168 314 160 296 C 150 276 136 262 130 244 C 128 236 126 230 124 224 Z'), C.hair, hairOpts));
-    front.push(pen.stroke(LOCK('M 118 262 C 122 288 142 310 138 338'), strand));
-    front.push(pen.stroke(LOCK('M 108 358 C 122 370 142 368 152 354'), strand));
+    // side part, with a piece sweeping down each side of the face
+    head.push(pen.shape('M 188 60 C 168 56 150 74 150 106 C 150 128 158 144 154 162 C 152 178 142 188 138 202 C 148 198 160 186 164 168 C 168 148 160 132 164 112 C 166 96 174 84 188 80 Z', C.hair, hairOpts));
+    head.push(pen.shape('M 188 60 C 216 52 248 70 250 106 C 252 128 244 144 246 162 C 248 178 258 188 262 202 C 252 198 240 186 236 168 C 232 148 240 132 236 112 C 232 92 214 80 188 80 Z', C.hair, hairOpts));
+    head.push(pen.stroke('M 192 64 C 214 62 234 76 242 100', strand), pen.stroke('M 186 64 C 172 64 160 76 156 98', strand));
+    head.push(pen.stroke('M 200 46 C 222 46 244 60 252 86', strand), pen.stroke('M 178 46 C 162 50 150 64 146 84', strand));
+
+    // a long wave falls forward over each shoulder and curls under at the end
+    const lock =
+      'M 148 164 C 136 176 128 194 132 212 C 136 228 148 236 146 252 C 144 266 130 274 128 290 C 126 306 140 316 154 312 ' +
+      'C 168 308 174 296 170 284 C 180 274 182 258 176 244 C 170 230 160 222 162 206 C 164 192 170 180 164 166 Z';
+    locks.push(pen.shape(lock, C.hair, hairOpts), pen.shape(mirror(lock), C.hair, hairOpts));
+    for (const d of ['M 144 178 C 136 196 146 220 154 236 C 162 250 150 266 142 280', 'M 136 292 C 140 304 154 306 162 296 C 166 290 160 284 154 288']) {
+      locks.push(pen.stroke(d, strand), pen.stroke(mirror(d), strand));
+    }
+    // a soft shine across the crown
+    head.push(pen.stroke('M 206 58 C 222 58 236 66 244 80', { color: mix(C.brown, C.cream, 0.3), w: 2.4 }));
+  } else {
+    // all her hair is up: combed back over the head and wound onto rollers
+    head.push(pen.shape('M 157 124 C 150 86 170 54 200 54 C 230 54 250 86 243 124 C 240 102 226 86 200 86 C 174 86 160 102 157 124 Z', C.hair, hairOpts));
+    for (const d of ['M 176 90 C 179 80 184 70 190 62', 'M 164 104 C 164 92 168 80 176 70']) {
+      head.push(pen.stroke(d, strand), pen.stroke(mirror(d), strand));
+    }
+    head.push(pen.stroke('M 200 86 L 200 60', strand));
+
+    // a roller seen from the side: the coloured tube with hair wound round its middle
+    const sideOn = (cx, cy, deg, color) => {
+      const a = (deg * Math.PI) / 180;
+      const at = (t, n) => [cx + Math.cos(a) * t - Math.sin(a) * n, cy + Math.sin(a) * t + Math.cos(a) * n];
+      const across = (t, half) => {
+        const [x1, y1] = at(t, -half);
+        const [x2, y2] = at(t, half);
+        return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      };
+      head.push(pen.shape(roundRect(cx, cy, 60, 23, 10, deg), color, { tint: 0.25 }));
+      head.push(pen.stroke(across(-25, 8), { color: mix(color, C.brown, 0.5), w: 1.6 }), pen.stroke(across(25, 8), { color: mix(color, C.brown, 0.5), w: 1.6 }));
+      head.push(pen.shape(roundRect(cx, cy, 40, 29, 9, deg), C.hair, hairOpts));
+      for (const t of [-11, -3.5, 4, 11.5]) head.push(pen.stroke(across(t, 11), strand));
+    };
+    // a roller seen end-on: hair wound round the outside, the tube showing in the middle
+    const endOn = (cx, cy, color) => {
+      head.push(pen.shape(circle(cx, cy, 17), C.hair, hairOpts));
+      head.push(pen.stroke(circle(cx, cy, 12.5), strand));
+      head.push(pen.shape(circle(cx, cy, 8.5), color, { tint: 0.25, lw: 2 }));
+      head.push(pen.solid(circle(cx, cy, 3.8), mix(color, C.brown, 0.45)));
+    };
+    endOn(143, 100, C.curlerB);
+    endOn(257, 100, C.curlerB);
+    endOn(147, 135, C.curlerA);
+    endOn(253, 135, C.curlerA);
+    sideOn(159, 60, -36, C.curlerA);
+    sideOn(241, 60, 36, C.curlerA);
+    sideOn(200, 45, 0, C.curlerB);
   }
 
-  // the boba: straw, cup, tea, pearls, lid, then the hand around the middle
-  const [bx, by] = bp(330, 326);
-  const T = (d) => warpPath(d, (x, y) => [bx + x, by + y + 24]);
-  const cup = T('M -26 -80 L 26 -80 L 20 6 Q 0 13 -20 6 Z');
-  const strawLine = Math.min(S.lineWidth, 3);
-  front.push(pen.limb(T('M 4 -30 L 13 -124'), C.navy, 7, { lw: strawLine }));
-  front.push(pen.shape(cup, mix(C.blue, C.cream, 0.7), { line: false, tint: 0.2 }));
-  front.push(pen.shape(T('M -24.5 -58 L 24.5 -58 L 20 6 Q 0 13 -20 6 Z'), C.tea, { line: false, tint: 0.25 }));
-  for (const [px, py] of [[-11, -3], [0, 0], [11, -3], [-6, -12], [6, -12], [-15, -13], [15, -13], [0, -21]]) {
-    front.push(pen.solid(circle(bx + px, by + py + 24, 4.6), C.pearl));
+  // ---------- the boba, with her fingers wrapped round the front of the cup ----------
+  const cup = 'M 254 178 L 304 178 L 298 270 Q 279 278 260 270 Z';
+  front.push(pen.stroke('M 283.5 200 L 290 120', { color: C.navy, w: 6 }));
+  front.push(pen.shape(cup, mix(C.blue, C.cream, 0.72), { line: false, tint: 0.2 }));
+  front.push(pen.shape('M 255.3 198 L 302.7 198 L 298 270 Q 279 278 260 270 Z', C.tea, { line: false, tint: 0.25 }));
+  for (const [x, y] of [[268, 266], [279, 268.5], [290, 266], [273.5, 258], [284.5, 258], [264, 256.5], [294, 256.5], [279, 250]]) {
+    front.push(pen.solid(circle(x, y, 4), C.pearl));
   }
-  front.push(pen.stroke(cup, {}));
-  front.push(pen.shape(T('M -28 -80 C -27 -103 27 -103 28 -80 Z'), mix(C.blue, C.cream, 0.55), { tint: 0.2 }));
-  front.push(pen.limb(T('M 9.5 -86 L 13 -124'), C.navy, 7, { lw: strawLine }));
-  front.push(pen.shape(circle(bx - 1, by + 1, 14 * S.bodyW, 11.5 * S.bodyW), C.skin));
+  front.push(pen.stroke(cup, { w: 2.4 }));
+  front.push(pen.shape('M 252 178 C 253 158 305 158 306 178 Z', mix(C.blue, C.cream, 0.6), { tint: 0.2, lw: 2.4 }));
+  front.push(pen.stroke('M 288.6 160 L 290 120', { color: C.navy, w: 6 }));
+  // four fingers, each open at the knuckle so they join the back of the hand
+  for (const [y, tip] of [[214, 281], [224.5, 278.5], [235, 279.5], [245.5, 283]]) {
+    const top = y - 4.9;
+    const bot = y + 4.9;
+    const f = `M 314 ${top} L ${tip + 5} ${top} Q ${tip} ${top} ${tip} ${y} Q ${tip} ${bot} ${tip + 5} ${bot} L 314 ${bot}`;
+    front.push(pen.shape(`${f} Z`, C.skin, { lineD: f, lw: 2.2 }));
+  }
 
-  const [px, py] = hp(200, 266);
-  const turn = (parts) => `<g transform="rotate(${headTilt} ${px.toFixed(1)} ${py.toFixed(1)})">${parts.join('\n')}</g>`;
-  const top = look === 'before' ? hp(200, 58)[1] : hp(200, 70)[1];
-  const bottom = bp(200, 792)[1];
+  // the head is drawn a touch larger than life and tilted, both about the chin
+  const turn = (parts) =>
+    parts.length ? `<g transform="translate(200 176) rotate(${headTilt}) scale(${HEAD_SCALE}) translate(-200 -176)">${parts.join('\n')}</g>` : '';
   return {
-    svg: [pen.defs(), turn(back), body.join('\n'), turn(head), front.join('\n')].join('\n'),
-    top,
-    bottom,
-    width: 400,
+    svg: [pen.defs(), turn(back), body.join('\n'), turn(head), turn(locks), front.join('\n')].join('\n'),
+    top: BOARD.top,
+    bottom: BOARD.bottom,
+    width: BOARD.width,
   };
 }

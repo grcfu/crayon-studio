@@ -179,9 +179,11 @@ export function makeCrayon({
      *   under    false to skip the pale underpaint (lets what is behind show through the grain)
      *   overlay  extra svg drawn inside the colouring (polka dots, stripes)
      *   dense    press harder: fewer paper gaps (good for hair and dark colours)
+     *   lineD    a different path for the outline (leave an edge open where two
+     *            shapes of the same colour join, like an arm meeting a shoulder)
      */
     shape(d, fill, opts = {}) {
-      const { line = true, under = true, overlay = '', lw = lineWidth, lineCol = lineColor, tint = 0.42, opacity = 1, dense = false } = opts;
+      const { line = true, under = true, overlay = '', lw = lineWidth, lineCol = lineColor, tint = 0.42, opacity = 1, dense = false, lineD = d } = opts;
       const slant = nextSlant();
       let s = '';
       if (under) s += wrapTurned('flat', [d], `<path d="${d}" fill="${mix(fill, paper, tint)}"/>`, slant);
@@ -189,8 +191,8 @@ export function makeCrayon({
       if (line && outline && lw > 0) {
         s += wrap(
           'line',
-          [d],
-          `<path d="${d}" fill="none" stroke="${lineCol}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"/>`,
+          [lineD],
+          `<path d="${lineD}" fill="none" stroke="${lineCol}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"/>`,
           lw,
         );
       }

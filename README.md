@@ -2,20 +2,22 @@
 
 Hand-drawn crayon artwork for the **grace fu** YouTube channel: a cartoon character, a channel banner, an intro and an end screen. Everything is drawn in code as SVG, so it stays sharp at any size and every colour can be changed.
 
+![cartoon grace, before and after](sheets/character-closeup.png)
+
 ## What's here so far
 
 | Path | What it is |
 | --- | --- |
 | `src/crayon.js` | The crayon look: wobbly outlines, slanted colouring streaks, paper showing through. |
-| `src/character.js` | Cartoon Grace in two looks (`before`: curlers and pajamas, `after`: blowout and polka-dot dress) and three styles. |
-| `tools/character-sheet.mjs` | Builds the comparison sheet in `sheets/`. |
-| `sheets/character-options.png` | The three character versions side by side. |
+| `src/character.js` | Cartoon Grace in two looks: `before` (hair up in curlers, pajamas) and `after` (blowout, polka-dot dress). |
+| `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
+| `sheets/character.png` | Both looks, full length. |
+| `sheets/character-closeup.png` | Both looks, close up. |
 
 ## Run it
 
 ```bash
-npm run sheet                      # all three styles
-node tools/character-sheet.mjs storybook   # one style, larger
+npm run sheet
 ```
 
 The SVG is always written. The PNG is written too when [Playwright](https://playwright.dev) is installed.
@@ -32,7 +34,7 @@ The SVG is always written. The PNG is written too when [Playwright](https://play
 
 ## Plan
 
-1. Character (pick one of the three styles)
+1. Character
 2. Channel banner
 3. Intro page: a little editor where props, outfits and text can be swapped, then exported as a video
 4. End screen
