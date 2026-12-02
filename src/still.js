@@ -5,7 +5,7 @@
 // Grace is the only thing drawn in full ink and the only thing wearing navy,
 // so the eye goes to her.
 
-import { warpPath, mix } from './crayon.js';
+import { warpPath, mix, circle } from './crayon.js';
 import { makeInk } from './ink.js';
 import { makeLoose } from './loose.js';
 import { set, SET, SET_COLORS } from './set.js';
@@ -13,6 +13,16 @@ import { DRAW, PROP_COLORS } from './props.js';
 import { character, BOARD } from './character.js';
 import { hand as drawHand, inHand, hangingDress, smallDress } from './hand.js';
 import { FONT, fitText, escapeXml, textWidth } from './type.js';
+import { lettering, letteringWidth } from './lettering.js';
+
+/** Where the end screen leaves room for YouTube's own clickable things. */
+export const SLOTS = {
+  videos: [
+    { x: 150, y: 272, w: 640, h: 360 },
+    { x: 150, y: 668, w: 640, h: 360 },
+  ],
+  subscribe: { x: 952, y: 806, r: 86 },
+};
 
 export const FRAME = { width: 1920, height: 1080 };
 
@@ -36,7 +46,7 @@ export const PLACE = {
 };
 
 /** The room's colours, carried onto Grace's things so the picture stays one family. */
-function propColors(C) {
+function propColors(C, dressColor) {
   return {
     ...PROP_COLORS,
     cream: C.paper,
@@ -66,7 +76,7 @@ function propColors(C) {
     screenText: mix(C.woodDark, '#2f1f14', 0.4),
     butterBtn: C.honey,
     honey: C.honey,
-    dressNavy: '#1f2b4d',
+    dressNavy: dressColor || '#1f2b4d',
     pickRing: C.woodDark,
     leaf: C.leaf,
     leafDark: mix(C.leaf, C.woodDeep, 0.3),
@@ -95,23 +105,78 @@ function paper(prefix, C) {
  * The title across the top, typed one letter at a time.
  *   typed  how many letters are showing (leave out for all of them)
  */
-export function title(text, { typed, prefix = 't', colors = SET_COLORS, color } = {}) {
+/** Split a line into up to `n` rows at word boundaries, keeping them balanced. */
+function splitRows(full, n, measure) {
+  if (n <= 1 || !full.includes(' ')) return [{ text: full, start: 0 }];
+  const words = full.split(' ');
+  const starts = [];
+  let at = 0;
+  for (const word of words) {
+    starts.push(at);
+    at += word.length + 1;
+  }
+  const row = (a, b) => words.slice(a, b).join(' ');
+  let best = null;
+  const consider = (cuts) => {
+    const edges = [0, ...cuts, words.length];
+    const rows = [];
+    for (let k = 0; k + 1 < edges.length; k++) rows.push({ text: row(edges[k], edges[k + 1]), start: starts[edges[k]] });
+    const widest = Math.max(...rows.map((r) => measure(r.text)));
+    if (!best || widest < best.widest) best = { rows, widest };
+  };
+  if (n === 2 || words.length < 3) {
+    for (let c = 1; c < words.length; c++) consider([c]);
+  } else {
+    for (let c1 = 1; c1 < words.length - 1; c1++) for (let c2 = c1 + 1; c2 < words.length; c2++) consider([c1, c2]);
+  }
+  return best.rows;
+}
+
+/**
+ * The title across the top, typed one letter at a time.
+ *   typed  how many letters are showing (leave out for all of them)
+ *   lines  how many rows it may wrap onto (1 to 3)
+ *   scale  the size dial: 1 is the usual size, smaller or bigger to taste
+ */
+export function title(text, { typed, prefix = 't', colors = SET_COLORS, color, hand = false, lines = 1, scale = 1 } = {}) {
   if (!text) return '';
   const full = text.toLowerCase();
-  const shown = typed === undefined ? full : full.slice(0, Math.max(0, typed));
-  const size = fitText(full, 1460, 168);
-  const y = 148;
-  const w = textWidth(full, size);
-  const x = FRAME.width / 2 - w / 2;
   const ink = color || mix(colors.woodDark, '#2f1f14', 0.45);
-  let s = `<text x="${x.toFixed(1)}" y="${y}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
-  if (typed !== undefined && typed <= full.length) {
-    const cx = x + textWidth(shown, size) + size * 0.06;
-    s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.76).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.88).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
-  }
-  // a quick underline, drawn as if swept in by hand
   const art = makeLoose({ prefix: `${prefix}-rule`, seed: 9, ink, lineWidth: 3 });
-  s += art.defs() + art.line(`M ${(x - 6).toFixed(1)} ${y + size * 0.26} L ${(x + w + 6).toFixed(1)} ${(y + size * 0.26 + 3).toFixed(1)}`, { w: 3.4, opacity: 0.35 });
+  // measure in ems, whichever lettering is in use
+  const em = hand ? (t) => letteringWidth(t) / 100 || 0.01 : (t) => textWidth(t, 1) || 0.01;
+  const rows = splitRows(full, Math.max(1, Math.min(3, lines)), em);
+  const widest = Math.max(...rows.map((r) => em(r.text)));
+  const cap = (rows.length > 2 ? 100 : rows.length > 1 ? 138 : 168) * scale;
+  const size = Math.min(cap, 1460 / widest);
+  const lineHeight = size * (rows.length > 2 ? 1.1 : 1.16);
+  const firstBase = Math.max(26, 24 * scale) + size * 0.82;
+  let s = art.defs();
+  let lastX = 0;
+  let lastW = 0;
+  rows.forEach((r, i) => {
+    const w = em(r.text) * size;
+    const x = FRAME.width / 2 - w / 2;
+    const y = firstBase + i * lineHeight;
+    const visible = typed === undefined ? r.text.length : Math.max(0, Math.min(r.text.length, typed - r.start));
+    const shown = r.text.slice(0, visible);
+    if (shown) {
+      s += hand
+        ? lettering(art, shown, x, y, size, { color: ink, weight: 0.15 })
+        : `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
+    }
+    // the caret sits wherever the typing has got to
+    const here = typed !== undefined && typed >= r.start && (typed <= r.start + r.text.length || i === rows.length - 1);
+    if (here && typed <= full.length) {
+      const cx = x + (hand ? (letteringWidth(shown) * size) / 100 + size * 0.1 : textWidth(shown, size) + size * 0.06);
+      s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.76).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.88).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
+    }
+    lastX = x;
+    lastW = w;
+  });
+  // a quick underline under the last row, drawn as if swept in by hand
+  const uy = firstBase + (rows.length - 1) * lineHeight + size * 0.26;
+  s += art.line(`M ${(lastX - 6).toFixed(1)} ${uy.toFixed(1)} L ${(lastX + lastW + 6).toFixed(1)} ${(uy + 3).toFixed(1)}`, { w: 3.4, opacity: 0.35 });
   return s;
 }
 
@@ -141,9 +206,13 @@ export function still({
   reach = null,
   draft = {},
   bare = false,
+  slots = false,
   stage = 0,
   curl = false,
   pattern = 'dots',
+  lettered = false,
+  titleLines = 1,
+  titleScale = 1,
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
   if (bare) {
@@ -153,7 +222,10 @@ ${page.under}
 ${page.over}
 </svg>`;
   }
-  const PC = propColors(C);
+  // whatever the dress is wearing, the outfit card and the held dress wear too
+  const dressColor = (graceColors && graceColors.dress) || '#1f2b4d';
+  const markColor = (graceColors && graceColors.markings) || '#fbf5e6';
+  const PC = propColors(C, dressColor);
   const world = set({ seed, prefix: `${prefix}-set`, view: { ...VIEW, ...view }, colors, frame: FRAME, fills: !draft.set });
   const cam = world.cam;
   const page = paper(prefix, C);
@@ -210,7 +282,7 @@ ${page.over}
       colors: {
         navy: C.woodDeep,
         gold: C.honey,
-        ...(hand === 'loose' ? { hair: '#4a342a', hairDark: '#2e1f18', hairLight: '#8d6c4e' } : {}),
+        ...(hand === 'loose' ? { hair: '#261c15', hairDark: '#120c08', hairLight: '#5d4430' } : {}),
         ...dressed,
         ...(graceColors || {}),
       },
@@ -235,13 +307,51 @@ ${page.over}
     const flat = inHand({ at: spot, size, angle: 0 });
     const held =
       holding === 'dress'
-        ? hangingDress({ art, P: flat, wood: C.wood })
+        ? hangingDress({ art, P: flat, wood: C.wood, dress: dressColor, dots: markColor, pattern, prefix: `${prefix}-held` })
         : holding === 'card'
-          ? smallDress({ art, P: flat })
+          ? smallDress({ art, P: flat, dress: dressColor, dots: markColor, pattern, prefix: `${prefix}-held` })
           : '';
     parts.push(art.defs(), drawHand({ art, at: spot, size, angle, pose, held }));
   }
-  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor }));
+  // ---- the end screen's empty frames, where her next videos will sit
+  if (slots) {
+    const art = makeLoose({ prefix: `${prefix}-slots`, seed: seed + 99, paper: C.paper, ink: C.pencil, lineWidth: 2.6, slip: 2.5, wobble: 2 });
+    parts.push(art.defs());
+    const tape = (x, y, deg) => {
+      const a = (deg * Math.PI) / 180;
+      const m = (px, py) => `${(x + px * Math.cos(a) - py * Math.sin(a)).toFixed(1)} ${(y + px * Math.sin(a) + py * Math.cos(a)).toFixed(1)}`;
+      const d = `M ${m(-34, -13)} L ${m(34, -13)} L ${m(34, 13)} L ${m(-34, 13)} Z`;
+      parts.push(art.fill(d, C.butter, { opacity: 0.75 }), art.outline(d, { w: 1.4 }));
+    };
+    for (const { x, y, w, h } of SLOTS.videos) {
+      const d = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`;
+      parts.push(art.fill(`M ${x - 14} ${y - 14} L ${x + w + 14} ${y - 14} L ${x + w + 14} ${y + h + 14} L ${x - 14} ${y + h + 14} Z`, '#fffdf6', { opacity: 0.96 }));
+      parts.push(art.outline(`M ${x - 14} ${y - 14} L ${x + w + 14} ${y - 14} L ${x + w + 14} ${y + h + 14} L ${x - 14} ${y + h + 14} Z`, { w: 2.6 }));
+      parts.push(art.fill(d, mix(C.paper, C.honey, 0.14), { opacity: 0.9 }), art.outline(d, { w: 1.6 }));
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      parts.push(art.fill(`M ${cx - 26} ${cy - 34} L ${cx + 34} ${cy} L ${cx - 26} ${cy + 34} Z`, mix(C.pencil, C.paper, 0.25), { opacity: 0.8 }));
+      parts.push(art.outline(`M ${cx - 26} ${cy - 34} L ${cx + 34} ${cy} L ${cx - 26} ${cy + 34} Z`, { w: 1.8 }));
+      tape(x + 26, y - 12, -24);
+      tape(x + w - 26, y + h + 10, -18);
+    }
+    const s = SLOTS.subscribe;
+    const ring = circle(s.x, s.y, s.r);
+    parts.push(art.fill(ring, '#fffdf6', { opacity: 0.97 }));
+    parts.push(art.outline(ring, { w: 2.4, maxLen: 200 }));
+    parts.push(art.outline(circle(s.x, s.y, s.r - 12), { w: 1.3, maxLen: 200 }));
+    const ink = mix(C.woodDark, '#2f1f14', 0.4);
+    if (lettered) {
+      const label = (line, cx, baseY, px) => lettering(art, line, cx - (letteringWidth(line) * px) / 200, baseY, px, { color: ink, weight: 0.15 });
+      parts.push(label('watch this next', SLOTS.videos[0].x + SLOTS.videos[0].w / 2, SLOTS.videos[0].y - 28, 38));
+      parts.push(label('subscribe', s.x, s.y + s.r + 52, 38));
+    } else {
+      parts.push(`<text x="${SLOTS.videos[0].x + SLOTS.videos[0].w / 2}" y="${SLOTS.videos[0].y - 34}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">watch this next</text>`);
+      parts.push(`<text x="${s.x}" y="${s.y + s.r + 46}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">subscribe</text>`);
+    }
+  }
+
+  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor, hand: lettered, lines: titleLines, scale: titleScale }));
   parts.push(page.over);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FRAME.width} ${FRAME.height}" width="${FRAME.width}" height="${FRAME.height}">

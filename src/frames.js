@@ -96,10 +96,18 @@ export function frames({ episode = 'a day in my life', name = NAME } = {}) {
   const done = page({ subscribed: true, taken: true });
   add(0.4, { look: 'after', show: { ...props }, screen: done, sfx: ['sparkle'] });
 
-  // 10. the episode title types across the top
-  for (let i = 2; i <= episode.length; i += 2) {
-    add(0.075, { look: 'after', show: { ...props }, screen: done, episode, typed: i, sfx: ['key2'] });
+  // 10. the episode title types across the top. A short title taps along two
+  //     letters a cut, like before. A longer one gets more cuts AND faster
+  //     ones (down to a single frame each), and only once the typing is as
+  //     fast as the film allows does each tap start landing more letters —
+  //     so the typing always fits in the same beat of the intro.
+  const step = Math.max(2, Math.ceil(episode.length / 16));
+  const taps = Math.ceil(episode.length / step);
+  const tap = Math.min(0.075, Math.max(0.04, 0.66 / taps));
+  for (let i = step; i < episode.length; i += step) {
+    add(tap, { look: 'after', show: { ...props }, screen: done, episode, typed: i, sfx: ['key2'] });
   }
+  add(tap, { look: 'after', show: { ...props }, screen: done, episode, typed: episode.length, sfx: ['key2'] });
   add(0.7, { look: 'after', show: { ...props }, screen: done, episode });
   return cuts;
 }

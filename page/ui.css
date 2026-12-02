@@ -97,6 +97,8 @@ main {
   text-transform: lowercase;
 }
 
+#panel label > input[type='range'] { display: block; width: 100%; accent-color: var(--navy); margin-top: 4px; }
+
 .swatches { display: flex; gap: 7px; align-items: center; }
 .swatch {
   width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
@@ -165,3 +167,14 @@ footer a { color: inherit; }
 .swatches { flex-wrap: wrap; }
 #musicfile { font-size: 12px; width: 100%; }
 #musicname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--pencil); }
+input.hex {
+  width: 72px; border: 2px dashed var(--pencil); border-radius: 8px;
+  padding: 4px 7px; font-size: 12.5px; background: var(--paper); color: var(--ink);
+  font-weight: 700; text-transform: lowercase;
+}
+
+/* which controls belong to which tab */
+body[data-mode='banner'] .only-intro, body[data-mode='banner'] .only-intro-text,
+body[data-mode='end'] .only-intro,
+body:not([data-mode='banner']) .only-banner,
+body:not([data-mode='end']) .only-end { display: none !important; }

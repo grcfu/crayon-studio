@@ -5,6 +5,7 @@
 import { still, FRAME } from '../src/still.js';
 import { frames } from '../src/frames.js';
 import { GROUPS, defaultSound, trigger, renderMix, toWav } from './sound.js';
+import { banner, BANNER } from '../src/banner.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,12 +26,18 @@ const state = {
   episode: 'a day in my life',
   name: 'itsgracefu',
   titleColor: '',
+  titleScale: 1,
+  titleLines: 1,
   dress: '#1f2b4d',
+  markings: '',
   pattern: 'dots',
   pajama: '',
   show: Object.fromEntries(Object.keys(PROP_NAMES).map((k) => [k, true])),
   sound: defaultSound(),
+  banner: { name: 'grace fu', guide: true, gesture: 'boba', side: 'right', big: false },
+  end: { text: 'thanks for watching' },
 };
+let mode = 'intro';
 const music = { buffer: null, name: '', volume: 0.6, on: true };
 
 /** Every cut of the intro, with the settings folded in. */
@@ -41,8 +48,9 @@ function cutList() {
     const show = { ...(cut.show || {}) };
     for (const k of off) show[k] = false;
     const graceColors = { dress: state.dress };
+    if (state.markings) graceColors.markings = state.markings;
     if (state.pajama) graceColors.pajama = state.pajama;
-    return { ...cut, show, graceColors, pattern: state.pattern, titleColor: state.titleColor || null, prefix: `c${i}` };
+    return { ...cut, show, graceColors, pattern: state.pattern, titleColor: state.titleColor || null, titleScale: state.titleScale, titleLines: state.titleLines, prefix: `c${i}` };
   });
 }
 
@@ -57,14 +65,13 @@ async function font() {
   return fontCss;
 }
 
-async function drawCut(options, width, height) {
-  const { hold, ...opts } = options;
-  // the font rides inside the SVG, so the title still sets correctly off-screen
-  const svg = still(opts).replace('>', `>${await font()}`);
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+async function svgCanvas(svg, width, height) {
+  // the font rides inside the SVG, so the text still sets correctly off-screen
+  const whole = svg.replace('>', `>${await font()}`);
+  const url = URL.createObjectURL(new Blob([whole], { type: 'image/svg+xml;charset=utf-8' }));
   try {
     const img = new Image();
-    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('could not draw a cut')); img.src = url; });
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('could not draw it')); img.src = url; });
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -72,6 +79,53 @@ async function drawCut(options, width, height) {
     return canvas;
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+async function drawCut(options, width, height) {
+  const { hold, ...opts } = options;
+  return svgCanvas(still(opts), width, height);
+}
+
+/** What the other two tabs draw. */
+function bannerOptions(guide) {
+  const graceColors = { dress: state.dress };
+  if (state.markings) graceColors.markings = state.markings;
+  const b = state.banner;
+  return { name: b.name.trim() || 'grace fu', guide, gesture: b.gesture, side: b.side, big: b.big, graceColors, pattern: state.pattern, nameColor: state.titleColor || null, seed: 5 };
+}
+function endOptions() {
+  const graceColors = { dress: state.dress };
+  if (state.markings) graceColors.markings = state.markings;
+  const off = Object.keys(state.show).filter((k) => !state.show[k]);
+  const show = {};
+  for (const k of off) show[k] = false;
+  return {
+    look: 'after',
+    episode: state.end.text.trim().toLowerCase() || ' ',
+    slots: true,
+    show,
+    graceColors,
+    pattern: state.pattern,
+    titleColor: state.titleColor || null,
+    screen: { name: state.name.trim().toLowerCase() || 'itsgracefu', subscribed: true, picked: 1, taken: true },
+    seed: 21,
+    prefix: 'endscreen',
+  };
+}
+
+async function renderFlat() {
+  const bar = $('building');
+  bar.classList.remove('hidden');
+  $('building-text').textContent = 'drawing…';
+  $('building-bar').style.setProperty('--p', '55%');
+  try {
+    const svg = mode === 'banner' ? banner(bannerOptions(state.banner.guide)) : still(endOptions());
+    const canvas = await svgCanvas(svg, 960, 540);
+    ctx.drawImage(canvas, 0, 0);
+    $('cutlabel').textContent = '';
+  } finally {
+    bar.classList.add('hidden');
   }
 }
 
@@ -232,12 +286,27 @@ function buildTimeline() {
   });
 }
 
+document.querySelectorAll('#tabs .tab').forEach((tab) => {
+  tab.onclick = () => {
+    mode = tab.dataset.tab;
+    document.body.dataset.mode = mode;
+    document.querySelectorAll('#tabs .tab').forEach((t) => t.classList.toggle('on', t === tab));
+    if (mode === 'intro') draw(cut);
+    else {
+      playing = false;
+      stopMusic();
+      $('play').textContent = 'play';
+      renderFlat();
+    }
+  };
+});
+
 $('play').onclick = play;
 $('restart').onclick = () => { seekCut(0); play(); };
 $('prev').onclick = () => seekCut(cutAt(clock) - 1);
 $('next').onclick = () => seekCut(cutAt(clock) + 1);
 document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' || mode !== 'intro') return;
   if (e.key === ' ') { e.preventDefault(); play(); }
   if (e.key === 'ArrowLeft') seekCut(cutAt(clock) - 1);
   if (e.key === 'ArrowRight') seekCut(cutAt(clock) + 1);
@@ -247,10 +316,21 @@ document.addEventListener('keydown', (e) => {
 let timer = null;
 function changed() {
   clearTimeout(timer);
-  timer = setTimeout(rebuild, 450);
+  timer = setTimeout(() => {
+    rebuild();
+    if (mode !== 'intro') renderFlat();
+  }, 450);
 }
 
 $('episode').oninput = (e) => { state.episode = e.target.value; changed(); };
+$('titlesize').oninput = (e) => { state.titleScale = parseFloat(e.target.value); changed(); };
+$('titlelines').querySelectorAll('.choice').forEach((b) => {
+  b.onclick = () => {
+    $('titlelines').querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+    state.titleLines = parseInt(b.dataset.v, 10);
+    changed();
+  };
+});
 $('name').oninput = (e) => { state.name = e.target.value; changed(); };
 
 function wireSwatches(id, apply) {
@@ -262,11 +342,32 @@ function wireSwatches(id, apply) {
   };
   box.querySelectorAll('.swatch').forEach((s) => (s.onclick = () => pick(s.dataset.v, s)));
   const custom = box.querySelector('input[type=color]');
-  if (custom) custom.oninput = () => pick(custom.value, custom);
+  if (!custom) return;
+  // a little box for typing a colour code straight in
+  const hex = document.createElement('input');
+  hex.type = 'text';
+  hex.className = 'hex';
+  hex.placeholder = '#hex';
+  hex.maxLength = 7;
+  hex.spellcheck = false;
+  box.appendChild(hex);
+  custom.oninput = () => {
+    hex.value = custom.value;
+    pick(custom.value, custom);
+  };
+  hex.oninput = () => {
+    let v = hex.value.trim();
+    if (v && v[0] !== '#') v = '#' + v;
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+      custom.value = v.toLowerCase();
+      pick(v.toLowerCase(), custom);
+    }
+  };
 }
 wireSwatches('titleColor', (v) => (state.titleColor = v));
 wireSwatches('dress', (v) => (state.dress = v || '#1f2b4d'));
 wireSwatches('pajama', (v) => (state.pajama = v));
+wireSwatches('markings', (v) => (state.markings = v));
 
 $('pattern').querySelectorAll('.choice').forEach((b) => {
   b.onclick = () => {
@@ -364,6 +465,20 @@ $('musicx').onclick = () => {
   $('musicrow').hidden = true;
   $('musicfile').value = '';
 };
+
+$('bannername').oninput = (e) => { state.banner.name = e.target.value; changed(); };
+for (const [id, key] of [['bpose', 'gesture'], ['bside', 'side']]) {
+  $(id).querySelectorAll('.choice').forEach((b) => {
+    b.onclick = () => {
+      $(id).querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+      state.banner[key] = b.dataset.v;
+      renderFlat();
+    };
+  });
+}
+$('bbig').onchange = (e) => { state.banner.big = e.target.checked; renderFlat(); };
+$('guide').onchange = (e) => { state.banner.guide = e.target.checked; renderFlat(); };
+$('endtext').oninput = (e) => { state.end.text = e.target.value; changed(); };
 
 // ----------------------------------------------------------------- export
 function save(blob, filename) {
@@ -489,6 +604,15 @@ async function exportMp4(scale) {
     setTimeout(() => box.classList.add('hidden'), 4000);
   }
 }
+$('banner-png').onclick = async () => {
+  const canvas = await svgCanvas(banner(bannerOptions(false)), BANNER.width, BANNER.height);
+  canvas.toBlob((b) => save(b, 'grace-banner.png'), 'image/png');
+};
+$('end-png').onclick = async () => {
+  const canvas = await svgCanvas(still(endOptions()), FRAME.width, FRAME.height);
+  canvas.toBlob((b) => save(b, 'grace-end-screen.png'), 'image/png');
+};
+
 $('mp4-1080').onclick = () => exportMp4(1);
 $('mp4-4k').onclick = () => exportMp4(2);
 

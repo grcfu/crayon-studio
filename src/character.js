@@ -5,6 +5,7 @@
 //         'ready'  = pajamas, roller out, blowout finished, hands on hips
 //   stage: for 'before', how far the roller has been pulled out (0, 1 or 2)
 //   curl:  for 'ready', one wave still curled from the roller
+//   gesture: for 'after' — 'boba' (default), 'wave' or 'peace'
 //         'after'  = navy polka-dot dress, blowout finished, boba in hand
 //
 // Everything is plain path data, so any colour can be swapped (see `colors`)
@@ -23,7 +24,7 @@ const open = (d) => d.replace(/\s*Z\s*$/, '');
 // everything below the hips is drawn a little shorter than first sketched
 const LEGS = (d) => warpPath(d, (x, y) => [x, y > 430 ? 430 + (y - 430) * 0.88 : y]);
 
-export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt, stage = 0, curl = false, pattern: patternName = 'dots', kit = makeInk, kitOptions = {} } = {}) {
+export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt, stage = 0, curl = false, gesture = 'boba', pattern: patternName = 'dots', kit = makeInk, kitOptions = {} } = {}) {
   const C = {
     ...PALETTE,
     skin: '#f0c7a3',
@@ -151,7 +152,7 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
 
     // arms go on after the dress, so the hand rests on the hip in front of it
     body.push(arm(armOnHip), art.line('M 166 410 L 177 425', { w: 1.2, color: softInk }), art.line('M 160 416 L 169 429', { w: 1.2, color: softInk }));
-    body.push(arm(armHolding));
+    if (gesture === 'boba') body.push(arm(armHolding));
   } else {
     // neck and the bit of chest inside the open collar
     body.push(art.fill('M 185 160 L 185 204 C 180 214 176 224 176 238 L 224 238 C 224 224 220 214 215 204 L 215 160 Z', C.skin));
@@ -206,11 +207,11 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
     return [
       art.fill(m('M 162 126 C 166 112 184 108 194 121 C 183 114 172 116 162 126 Z'), C.lidShadow, { under: false, opacity: 0.42 }),
       art.flat(m('M 165 127.5 Q 177 115.5 191 127.5 Q 179 136.5 165 127.5 Z'), '#fffaf2'),
-      art.flat(circle(x(178.6), 126.6, 6.1), '#3b271b'),
+      art.flat(circle(x(178.6), 126.6, 6.1), '#2b1a10'),
       art.flat(circle(x(178.6), 126.6, 2.7), '#140d0a'),
       art.flat(circle(x(176.3), 124.2, 1.7), '#ffffff'),
       art.flat(circle(x(180.8), 128.8, 0.8), '#ffffff', 0.8),
-      art.line(m('M 189.5 119.5 Q 177 110.5 166 119'), { w: 1, color: softInk }),
+      art.line(m('M 186.5 118.5 Q 177 112.5 168.5 118'), { w: 0.9, color: softInk, opacity: 0.4 }),
       art.line(m('M 191.5 128 Q 177 113.5 163.5 126.5'), { w: 3.2, taper: 'start' }),
       art.line(m('M 164 126.8 Q 160 124.5 157 120'), { w: 2.2, taper: 'end' }),
       art.line(m('M 167 122.5 Q 164 119.5 163 116'), { w: 1.3, taper: 'end' }),
@@ -246,9 +247,11 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
   head.push(strands(swoop, 3, { w: [2.5, 5], color: C.hairLight, spread: 12, opacity: 0.85 }));
   head.push(strands(tuck, 2, { w: [2, 4], color: C.hairLight, spread: 10, opacity: 0.85 }));
   // the shine: short streaks where the paper shows through
-  head.push(art.line('M 212 30 C 234 32 254 46 262 68', { w: 5, color: C.cream, opacity: 0.8 }));
-  head.push(art.line('M 222 44 C 236 48 246 58 252 72', { w: 2.5, color: C.cream, opacity: 0.7 }));
-  head.push(art.line('M 166 36 C 152 42 142 54 138 70', { w: 4, color: C.cream, opacity: 0.75 }));
+  // in the hair's own light-brown rather than bare paper, so black hair keeps a
+  // soft sheen instead of a hard pale stripe
+  head.push(art.line('M 212 30 C 234 32 254 46 262 68', { w: 5, color: mix(C.hairLight, C.cream, 0.3), opacity: 0.75 }));
+  head.push(art.line('M 222 44 C 236 48 246 58 252 72', { w: 2.5, color: mix(C.hairLight, C.cream, 0.3), opacity: 0.6 }));
+  head.push(art.line('M 166 36 C 152 42 142 54 138 70', { w: 4, color: mix(C.hairLight, C.cream, 0.3), opacity: 0.7 }));
   head.push(strands(swoopInner, 3, { w: [1.5, 3], color: C.hairLight, spread: 10, opacity: 0.8 }), strands(tuckInner, 2, { w: [1.5, 3], color: C.hairLight, spread: 8, opacity: 0.8 }));
   head.push(strands(swoop, 8, { spread: 12, w: [1, 2.2] }), strands(swoopInner, 6, { spread: 9 }), strands(swoopFlick, 6, { spread: 8, taper: 'end', w: [1, 2.2] }));
   head.push(strands(tuck, 7, { spread: 11, w: [1, 2.2] }), strands(tuckInner, 5, { spread: 8 }), strands(tuckFlick, 6, { spread: 8, taper: 'end', w: [1, 2.2] }));
@@ -276,7 +279,35 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
     head.push(strands(g([120, 242, 110, 248, 102, 248, 96, 244]), 2, { spread: 5, w: [0.7, 1.2], taper: 'end' }));
   }
 
-  if (look === 'after') {
+  if (look === 'after' && gesture !== 'boba') {
+    // ---------- one arm up: a wave, or a peace sign ----------
+    const armUp =
+      'M 252 218 C 262 221 272 215 278 204 C 290 182 299 163 305 147 C 311 130 315 111 317 95 ' +
+      'L 335 99 C 333 122 328 148 320 170 C 312 193 299 213 282 226 C 272 233 258 230 252 218 Z';
+    front.push(arm(armUp));
+    // a short sleeve has no place on this dress, so just the elbow crease
+    front.push(art.line('M 302 156 L 312 162', { w: 1.2, color: softInk }));
+    const palm = 'M 310 97 C 307 78 313 63 328 59 C 343 56 354 65 356 79 C 357 88 353 95 338 101 C 327 104 316 102 310 97 Z';
+    const finger = (cx, cy, h, deg) => art.shape(roundRect(cx, cy, 11.5, h, 5.5, deg), C.skin, { lw: 1.6 });
+    if (gesture === 'wave') {
+      // four fingers fanned, thumb out, and a couple of marks where it waves
+      front.push(finger(311, 44, 38, -14), finger(324, 38, 42, -5), finger(337, 39, 41, 5), finger(349, 47, 36, 15));
+      front.push(finger(301, 76, 27, 52));
+      front.push(art.shape(palm, C.skin, { lw: 1.7 }));
+      front.push(art.line('M 296 103 C 300 95 303 88 304 80', { w: 1.1, color: softInk, opacity: 0.7 }));
+      for (const d of ['M 372 44 C 379 52 382 62 381 72', 'M 384 30 C 393 40 397 54 395 68']) {
+        front.push(art.line(d, { w: 1.7, taper: 'both', opacity: 0.45 }));
+      }
+    } else {
+      // peace: two fingers in a vee, the rest folded under the thumb
+      front.push(finger(317, 38, 46, -10), finger(335, 40, 46, 9));
+      front.push(art.shape(palm, C.skin, { lw: 1.7 }));
+      front.push(art.shape(roundRect(345, 68, 12, 13, 5, 10), C.skin, { lw: 1.4 }));
+      front.push(art.shape(roundRect(350, 80, 11, 12, 5, 16), C.skin, { lw: 1.4 }));
+      front.push(art.shape(roundRect(324, 90, 22, 12, 6, 14), C.skin, { lw: 1.4 }));
+      front.push(art.line('M 320 64 L 330 66', { w: 1.1, color: softInk, opacity: 0.7 }));
+    }
+  } else if (look === 'after') {
     // ---------- the boba, with her fingers wrapped round the front of the cup ----------
     const cup = 'M 254 178 L 304 178 L 298 270 Q 279 278 260 270 Z';
     front.push(art.line('M 283.5 200 L 290 120', { w: 6, taper: 'none', color: C.navy }));

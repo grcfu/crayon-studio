@@ -11,8 +11,8 @@
   <h1>crayon studio</h1>
   <nav id="tabs">
     <button class="tab on" data-tab="intro">intro</button>
-    <button class="tab" data-tab="banner" disabled title="next up">banner</button>
-    <button class="tab" data-tab="end" disabled title="next up">end screen</button>
+    <button class="tab" data-tab="banner">banner</button>
+    <button class="tab" data-tab="end">end screen</button>
   </nav>
   <span id="status"></span>
 </header>
@@ -23,23 +23,64 @@
       <canvas id="preview" width="960" height="540"></canvas>
       <div id="building"><div id="building-bar"></div><span id="building-text">warming up the pens…</span></div>
     </div>
-    <div id="transport">
+    <div id="transport" class="only-intro">
       <button id="restart" title="back to the start">&#8676;</button>
       <button id="prev" title="one cut back">&#8249;</button>
       <button id="play" title="play / pause">play</button>
       <button id="next" title="one cut on">&#8250;</button>
       <span id="clock">0.0s</span>
     </div>
-    <div id="timeline" title="click a cut to jump to it"></div>
-    <p id="cutlabel"></p>
+    <div id="timeline" class="only-intro" title="click a cut to jump to it"></div>
+    <p id="cutlabel" class="only-intro"></p>
   </section>
 
   <aside id="panel">
-    <details open>
-      <summary>text</summary>
-      <label>episode title
-        <input id="episode" type="text" maxlength="26" value="a day in my life" spellcheck="false">
+    <details open class="only-banner">
+      <summary>banner</summary>
+      <label>the name on it
+        <input id="bannername" type="text" maxlength="20" value="grace fu" spellcheck="false">
       </label>
+      <label>her pose</label>
+      <div class="choices" id="bpose">
+        <button class="choice on" data-v="boba">boba</button>
+        <button class="choice" data-v="wave">wave</button>
+        <button class="choice" data-v="peace">peace sign</button>
+      </div>
+      <label>where she stands</label>
+      <div class="choices" id="bside">
+        <button class="choice on" data-v="right">right of the name</button>
+        <button class="choice" data-v="left">left of it</button>
+      </div>
+      <label class="checkline"><input id="bbig" type="checkbox"> draw her big and close</label>
+      <label class="checkline"><input id="guide" type="checkbox" checked> show the safe-area guide</label>
+      <p class="hint">everything inside the dashed box survives youtube's phone crop; the doodles outside are for tv screens. the guide never appears in the download.</p>
+      <div class="row"><button id="banner-png" class="big">download banner png · 2560×1440</button></div>
+    </details>
+
+    <details open class="only-end">
+      <summary>end screen</summary>
+      <label>the line across the top
+        <input id="endtext" type="text" maxlength="26" value="thanks for watching" spellcheck="false">
+      </label>
+      <p class="hint">the two taped frames and the circle are where you drop youtube's own end-screen elements — a video in each frame, your channel on the circle.</p>
+      <div class="row"><button id="end-png" class="big">download end screen png · 1920×1080</button></div>
+    </details>
+
+    <details open class="only-intro-text">
+      <summary>text</summary>
+      <label>episode title — as long as you like
+        <input id="episode" type="text" value="a day in my life" spellcheck="false">
+      </label>
+      <label>title size
+        <input id="titlesize" type="range" min="0.5" max="1.2" step="0.05" value="1">
+      </label>
+      <label>lines it wraps onto</label>
+      <div class="choices" id="titlelines">
+        <button class="choice on" data-v="1">one</button>
+        <button class="choice" data-v="2">two</button>
+        <button class="choice" data-v="3">three</button>
+      </div>
+      <p class="hint">long titles shrink to fit the paper; wrapping onto two or three lines keeps the letters bigger.</p>
       <label>channel name (on the laptop)
         <input id="name" type="text" maxlength="14" value="itsgracefu" spellcheck="false">
       </label>
@@ -81,6 +122,17 @@
         <button class="choice" data-v="gingham">gingham</button>
         <button class="choice" data-v="plain">plain</button>
       </div>
+      <label>pattern colour (the dots, hearts, stripes…)</label>
+      <div class="swatches" id="markings">
+        <button class="swatch on" data-v="" style="background:#ffffff" title="white (default)"></button>
+        <button class="swatch" data-v="#fbf5e6" style="background:#fbf5e6" title="cream"></button>
+        <button class="swatch" data-v="#f6e29a" style="background:#f6e29a" title="butter"></button>
+        <button class="swatch" data-v="#e6c47c" style="background:#e6c47c" title="honey"></button>
+        <button class="swatch" data-v="#a9c6e8" style="background:#a9c6e8" title="soft blue"></button>
+        <button class="swatch" data-v="#f2a7a0" style="background:#f2a7a0" title="blush"></button>
+        <button class="swatch" data-v="#1f2b4d" style="background:#1f2b4d" title="navy"></button>
+        <input type="color" value="#ffffff" title="any colour">
+      </div>
       <label>pajama colour</label>
       <div class="swatches" id="pajama">
         <button class="swatch on" data-v="" style="background:#eed48a" title="honey (default)"></button>
@@ -95,7 +147,7 @@
       <div id="props" class="checks"></div>
     </details>
 
-    <details>
+    <details class="only-intro">
       <summary>export</summary>
       <label class="checkline"><input id="withsound" type="checkbox" checked> include the sound</label>
       <label>video</label>
@@ -109,7 +161,7 @@
       <div id="exporting"><div id="exporting-bar"></div><span id="exporting-text"></span></div>
     </details>
 
-    <details open>
+    <details open class="only-intro">
       <summary>sound</summary>
       <div id="soundpanel"></div>
       <label>your own audio, underneath the effects</label>
