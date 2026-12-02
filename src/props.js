@@ -34,10 +34,21 @@ export const PROPS = {
   volleyball: { x: 1742, y: 934, scale: 1, on: 'floor' },
 };
 
+/** The little garments on the outfit row, drawn around the middle of a card. */
+const OUTFITS = [
+  (C) => [['M -4.4 -5.6 L 4.4 -5.6 L 5.6 1 L 3.2 1 L 3.2 7 L -3.2 7 L -3.2 1 L -5.6 1 Z', C.butter]],
+  (C) => [['M -3 -6.2 L 3 -6.2 L 4.2 0 L 5.4 7.4 L -5.4 7.4 L -4.2 0 Z', C.dressNavy || '#1f2b4d']],
+  (C) => [['M -2.8 -6 L 2.8 -6 L 5 7.2 L -5 7.2 Z', C.honey]],
+  (C) => [
+    ['M -3.4 -6.2 L 3.4 -6.2 L 3.4 -0.6 L -3.4 -0.6 Z', C.cream],
+    ['M -3.6 -0.4 L 3.6 -0.4 L 5.4 7.4 L -5.4 7.4 Z', C.wood],
+  ],
+];
+
 /** How each thing is drawn, around its own origin. */
 export const DRAW = {
   // ------------------------------------------------------------------ laptop
-  laptop({ art, P, C, S, pt, name = 'itsgracefu', subscribed = false, cursor = null, squish = 0, caret = false }) {
+  laptop({ art, P, C, S, pt, name = 'itsgracefu', subscribed = false, cursor = null, squish = 0, caret = false, picked = null, taken = false }) {
     const out = [];
     const pen = (d, o) => art.line(P(d), o);
     out.push(art.marker(P('M -132 2 L 150 2 L 162 11 L -124 11 Z'), C.woodDark, { under: false, opacity: 0.4, angle: 2, band: 8 }));
@@ -45,7 +56,8 @@ export const DRAW = {
     const screen = rect(-109, -169, 218, 136);
     out.push(art.fill(P(lid), C.bezel, { tint: 0.15 }));
     out.push(art.marker(P(screen), C.screen || C.navy, { angle: 32, band: 20, tint: 0.2, opacity: 0.85 }));
-    out.push(art.dots(P(screen), C.paint, { size: 21 * S, r: 2.3 * S }));
+    // a plain wash, no dots: the polka dots belong to the dress alone
+    out.push(art.hatch(P(screen), { angle: 64, gap: 13, w: 0.9, opacity: 0.18 }));
     // the channel page on the screen
     const win = roundRect(0, -103, 134, 84, 6);
     out.push(art.flat(P(win), C.cream));
@@ -67,7 +79,24 @@ export const DRAW = {
         out.push(art.fill(P(heart), C.rose, { tint: 0.15 }), art.outline(P(heart), { w: 1 }));
       }
     }
-    for (const [x, col] of [[-36, C.butter], [-12, C.blue], [12, C.rose], [36, C.navy]]) out.push(art.flat(P(roundRect(x, -68, 15, 13, 3)), col));
+    // the row of outfits to choose from, the navy polka-dot one second
+    OUTFITS.forEach((kit, i) => {
+      const x = -36 + i * 24;
+      const card = roundRect(x, -68, 21, 19, 3);
+      out.push(art.fill(P(card), C.cream, { tint: 0 }), art.outline(P(card), { w: 1.1 }));
+      if (!(taken && i === 1)) {
+        for (const [d, col] of kit(C)) {
+          const put = (dd) => dd.replace(/(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/g, (_, a, b) => `${(x + parseFloat(a)).toFixed(1)} ${(-68 + parseFloat(b)).toFixed(1)}`);
+          out.push(art.fill(P(put(d)), col), art.outline(P(put(d)), { w: 0.9 }));
+        }
+      }
+      if (picked === i) {
+        const ring = roundRect(x, -68, 25, 23, 4);
+        out.push(art.outline(P(ring), { w: 1.8, color: C.pickRing || C.woodDark }));
+        const heart = `M ${x + 9} -79 C ${x + 5} -82 ${x + 5.6} -86 ${x + 8.2} -86 C ${x + 9.2} -86 ${x + 9.5} -85 ${x + 9.5} -84.4 C ${x + 9.5} -85 ${x + 9.8} -86 ${x + 10.8} -86 C ${x + 13.4} -86 ${x + 14} -82 ${x + 9} -79 Z`;
+        out.push(art.fill(P(heart), C.rose), art.outline(P(heart), { w: 0.9 }));
+      }
+    });
     out.push(art.outline(P(win), { w: 1.3 }), pen('M -67 -128 L 67 -128', { w: 1, taper: 'soft' }));
     if (cursor) {
       const [cx, cy] = cursor;
