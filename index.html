@@ -68,9 +68,19 @@
 
     <details open class="only-intro-text">
       <summary>text</summary>
-      <label>episode title
-        <input id="episode" type="text" maxlength="26" value="a day in my life" spellcheck="false">
+      <label>episode title — as long as you like
+        <input id="episode" type="text" value="a day in my life" spellcheck="false">
       </label>
+      <label>title size
+        <input id="titlesize" type="range" min="0.5" max="1.2" step="0.05" value="1">
+      </label>
+      <label>lines it wraps onto</label>
+      <div class="choices" id="titlelines">
+        <button class="choice on" data-v="1">one</button>
+        <button class="choice" data-v="2">two</button>
+        <button class="choice" data-v="3">three</button>
+      </div>
+      <p class="hint">long titles shrink to fit the paper; wrapping onto two or three lines keeps the letters bigger.</p>
       <label>channel name (on the laptop)
         <input id="name" type="text" maxlength="14" value="itsgracefu" spellcheck="false">
       </label>

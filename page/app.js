@@ -26,6 +26,8 @@ const state = {
   episode: 'a day in my life',
   name: 'itsgracefu',
   titleColor: '',
+  titleScale: 1,
+  titleLines: 1,
   dress: '#1f2b4d',
   markings: '',
   pattern: 'dots',
@@ -48,7 +50,7 @@ function cutList() {
     const graceColors = { dress: state.dress };
     if (state.markings) graceColors.markings = state.markings;
     if (state.pajama) graceColors.pajama = state.pajama;
-    return { ...cut, show, graceColors, pattern: state.pattern, titleColor: state.titleColor || null, prefix: `c${i}` };
+    return { ...cut, show, graceColors, pattern: state.pattern, titleColor: state.titleColor || null, titleScale: state.titleScale, titleLines: state.titleLines, prefix: `c${i}` };
   });
 }
 
@@ -321,6 +323,14 @@ function changed() {
 }
 
 $('episode').oninput = (e) => { state.episode = e.target.value; changed(); };
+$('titlesize').oninput = (e) => { state.titleScale = parseFloat(e.target.value); changed(); };
+$('titlelines').querySelectorAll('.choice').forEach((b) => {
+  b.onclick = () => {
+    $('titlelines').querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+    state.titleLines = parseInt(b.dataset.v, 10);
+    changed();
+  };
+});
 $('name').oninput = (e) => { state.name = e.target.value; changed(); };
 
 function wireSwatches(id, apply) {

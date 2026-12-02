@@ -97,6 +97,8 @@ main {
   text-transform: lowercase;
 }
 
+#panel label > input[type='range'] { display: block; width: 100%; accent-color: var(--navy); margin-top: 4px; }
+
 .swatches { display: flex; gap: 7px; align-items: center; }
 .swatch {
   width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
