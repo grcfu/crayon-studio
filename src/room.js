@@ -16,8 +16,8 @@ const flipX = (d, about = 1000) => warpPath(d, (x, y) => [about * 2 - x, y]);
 /** Where things stand, for anything placed in the room later. */
 export const ROOM = {
   floorLine: 792, // where the wall meets the floor
-  deskBack: 440, // far edge of the desk top
-  deskFront: 474, // near edge of the desk top
+  deskBack: 468, // far edge of the desk top
+  deskFront: 502, // near edge of the desk top
   deskLeft: 650,
   deskRight: 1350,
   vanish: [960, 330],
@@ -45,7 +45,7 @@ export const ROOM_COLORS = {
 
 export function room({ seed = 21, prefix = 'room', cam = camera(), colors = {} } = {}) {
   const C = { ...ROOM_COLORS, ...colors };
-  const art = makeInk({ prefix, seed, paper: C.cream, lineWidth: 2.2, frame: cam });
+  const art = makeInk({ prefix, seed, paper: C.cream, lineWidth: 2.2, frame: cam, slip: 1.7 });
   const { rand } = art;
   const T = cam.T;
   const z = cam.zoom;
@@ -65,7 +65,7 @@ export function room({ seed = 21, prefix = 'room', cam = camera(), colors = {} }
 
   // ---------- wall ----------
   const wall = `M 36 40${ragged(36, 1884, 38, 16)} L 1886 764 L 34 764 Z`;
-  put(art.marker(T(wall), C.wall, { angle: 85, band: 58, tint: 0.2, opacity: 0.62, loose: 0.05, deepen: 0.42 }));
+  put(art.marker(T(wall), C.wall, { angle: 85, band: 58, tint: 0.2, opacity: 0.62, loose: 0, deepen: 0.42 }));
 
   // ---------- floor ----------
   const floorTop = ROOM.floorLine;
@@ -227,48 +227,52 @@ export function room({ seed = 21, prefix = 'room', cam = camera(), colors = {} }
   {
     const L = ROOM.deskLeft;
     const R = ROOM.deskRight;
-    // its shadow on the wall and the floor, scribbled in
-    const wallShadow = rect(L + 30, 490, 440, 270);
+    const under = ROOM.deskFront + 17; // the underside of the top
+    // its shadow on the wall and the floor
+    const wallShadow = rect(L + 30, under, 440, 760 - under);
     put(art.marker(T(wallShadow), C.wallShade, { angle: 84, band: 30, under: false, opacity: 0.6 }));
-    put(art.hatch(T(rect(L + 38, 514, 430, 70)), { angle: 122, gap: 11, w: 1.1, color: mix(C.wallShade, C.brown, 0.6), opacity: 0.6, inset: 1 }));
+    put(art.hatch(T(rect(L + 38, under + 24, 430, 70)), { angle: 122, gap: 11, w: 1.1, color: mix(C.wallShade, C.brown, 0.6), opacity: 0.6, inset: 1 }));
     put(art.marker(T(rect(L + 30, 762, 440, 28)), C.paintShade, { angle: 84, band: 30, under: false, opacity: 0.8 }));
     const floorShadow = `M ${L + 6} 800 L ${R - 6} 800 L ${R + 16} 846 L ${L - 14} 846 Z`;
     put(art.marker(T(floorShadow), mix(C.floor, C.woodDark, 0.5), { angle: 3, band: 16, under: false, opacity: 0.55 }));
 
     // a stool tucked underneath
-    const legs = ['M 812 688 L 800 824 L 812 824 L 826 688 Z', 'M 902 688 L 916 824 L 928 824 L 916 688 Z', 'M 858 688 L 858 806 L 870 806 L 870 688 Z'];
+    const legs = ['M 812 698 L 800 824 L 812 824 L 826 698 Z', 'M 902 698 L 916 824 L 928 824 L 916 698 Z', 'M 858 698 L 858 806 L 870 806 L 870 698 Z'];
     for (const d of legs) put(art.fill(T(d), C.woodLight, { tint: 0.2 }), edge(d, { w: 1.7 }));
-    put(pen('M 808 760 L 922 760', { w: 3.2, color: C.woodLight, taper: 'none' }), pen('M 808 757 L 922 757', { w: 1.2, taper: 'soft' }), pen('M 808 763 L 922 763', { w: 1.2, taper: 'soft' }));
-    const seat = roundRect(864, 668, 178, 46, 21);
+    put(pen('M 808 766 L 922 766', { w: 3.2, color: C.woodLight, taper: 'none' }), pen('M 808 763 L 922 763', { w: 1.2, taper: 'soft' }), pen('M 808 769 L 922 769', { w: 1.2, taper: 'soft' }));
+    const seat = roundRect(864, 678, 178, 46, 21);
     put(art.fill(T(seat), C.blue, { tint: 0.2 }), art.crayon(T(seat), mix(C.blue, C.navy, 0.35), { angle: 20, gap: 6, w: 2.6, opacity: 0.45 }));
-    put(art.dashed(T('M 790 676 Q 864 688 938 676'), { w: 1.3, on: 7, off: 6, color: C.paint }), edge(seat, { over: 0 }));
+    put(art.dashed(T('M 790 686 Q 864 698 938 686'), { w: 1.3, on: 7, off: 6, color: C.paint }), edge(seat, { over: 0 }));
 
     // leg and rail
-    const leg = rect(L + 14, 490, 24, 336);
-    const rail = rect(L + 38, 490, 432, 24);
+    const leg = rect(L + 14, under, 24, 826 - under);
+    const rail = rect(L + 38, under, 432, 24);
     put(art.marker(T(rail), C.woodDark, { angle: 2, band: 12, tint: 0.2, opacity: 0.85 }), edge(rail, { w: 1.8 }));
     put(art.marker(T(leg), C.wood, { angle: 88, band: 13, tint: 0.2, opacity: 0.85 }), edge(leg));
 
     // drawers
-    const unit = rect(L + 468, 490, 224, 330);
+    const unit = rect(L + 468, under, 224, 820 - under);
     put(art.fill(T(unit), C.paint, { tint: 0.1 }));
-    put(art.marker(T(rect(L + 468, 490, 224, 14)), C.paintShade, { angle: 2, band: 9, under: false, opacity: 0.9 }));
+    put(art.marker(T(rect(L + 468, under, 224, 13)), C.paintShade, { angle: 2, band: 9, under: false, opacity: 0.9 }));
     put(edge(unit));
-    for (const y of [506, 610, 714]) {
-      const drawer = rect(L + 480, y, 200, 94);
+    const tall = (820 - under - 14 - 3 * 10) / 3;
+    for (let i = 0; i < 3; i++) {
+      const y = under + 16 + i * (tall + 10);
+      const drawer = rect(L + 480, y, 200, tall);
       put(edge(drawer, { w: 1.6 }));
-      put(art.hatch(T(rect(L + 482, y + 80, 196, 12)), { angle: 135, gap: 6, w: 0.9, color: softInk, opacity: 0.45, inset: 0.5 }));
-      const knob = circle(L + 580, y + 44, 8.5);
+      put(art.hatch(T(rect(L + 482, y + tall - 14, 196, 12)), { angle: 135, gap: 6, w: 0.9, color: softInk, opacity: 0.45, inset: 0.5 }));
+      const knob = circle(L + 580, y + tall * 0.46, 8.5);
       put(art.fill(T(knob), C.brass, { tint: 0.2 }), edge(knob, { w: 1.5, over: 0 }));
     }
     for (const x of [L + 474, L + 668]) put(art.fill(T(rect(x, 820, 18, 8)), C.wood, { tint: 0.2 }), edge(rect(x, 820, 18, 8), { w: 1.5 }));
 
     // the top: the surface we look down on, then its front edge
     const top = `M ${L + 14} ${ROOM.deskBack} L ${R - 14} ${ROOM.deskBack} L ${R + 2} ${ROOM.deskFront} L ${L - 2} ${ROOM.deskFront} Z`;
-    const front = `M ${L - 2} ${ROOM.deskFront} L ${R + 2} ${ROOM.deskFront} L ${R + 1} 491 L ${L - 1} 491 Z`;
+    const front = `M ${L - 2} ${ROOM.deskFront} L ${R + 2} ${ROOM.deskFront} L ${R + 1} ${under} L ${L - 1} ${under} Z`;
     put(art.marker(T(top), C.woodLight, { angle: 2, band: 13, tint: 0.2, opacity: 0.8 }));
     put(art.marker(T(front), C.wood, { angle: 2, band: 9, tint: 0.2, opacity: 0.88 }));
-    for (const [x0, x1, y] of [[700, 900, 451], [960, 1290, 448], [760, 1080, 462], [1120, 1320, 464]]) {
+    for (const [x0, x1, dy] of [[700, 900, 11], [960, 1290, 8], [760, 1080, 22], [1120, 1320, 24]]) {
+      const y = ROOM.deskBack + dy;
       put(pen(`M ${x0} ${y} Q ${(x0 + x1) / 2} ${y + 3} ${x1} ${y + 1}`, { w: 1, color: C.woodDark, opacity: 0.55 }));
     }
     put(edge(top), edge(front));

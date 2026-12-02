@@ -272,7 +272,7 @@ export function camera({ cx = 960, cy = 540, zoom = 1, width = 1920, height = 10
 }
 
 /** Build one drawing "kit". */
-export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', lineWidth = 2.1, frame = null } = {}) {
+export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', lineWidth = 2.1, frame = null, slip = 0 } = {}) {
   const rand = rng(seed * 7919 + 13);
   const id = (name) => `${prefix}-${name}`;
   const slants = [38, 52, 28, 46, 60, 34];
@@ -308,6 +308,13 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
     return b.x1 < -m || b.y1 < -m || b.x0 > frame.width + m || b.y0 > frame.height + m;
   };
   let clips = 0;
+  // `slip` lets the colour sit a touch off its outline, as hand colouring does
+  const slipped = (body) => {
+    if (!slip || !body) return body;
+    const a = rand() * Math.PI * 2;
+    const by = slip * (0.35 + rand() * 0.65);
+    return `<g transform="translate(${r1(Math.cos(a) * by)} ${r1(Math.sin(a) * by)})">${body}</g>`;
+  };
   // fills are filtered inside a turned copy of the page, so the marker streaks slant
   const washed = (filter, d, body) => {
     const angle = slants[count++ % slants.length];
@@ -360,7 +367,7 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
       let s = '';
       if (under) s += `<g filter="url(#${id('under')})">${bounds([d], 14)}<path d="${d}" fill="${mix(color, paper, tint)}"/></g>`;
       s += washed('wash', d, `<g opacity="${opacity}"><path d="${d}" fill="${color}"/>${overlay}</g>`);
-      return s;
+      return slipped(s);
     },
 
     /**
@@ -397,11 +404,11 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
         off += w + band * (rand() < loose ? 0.03 + rand() * 0.05 : -(0.05 + rand() * 0.13));
       }
       const clip = id(`clip${clips++}`);
-      return (
+      return slipped(
         `<clipPath id="${clip}"><path d="${d}"/></clipPath>` +
-        `<g filter="url(#${id('under')})">${bounds([d], 14)}` +
-        (under ? `<path d="${d}" fill="${mix(color, paper, tint)}"/>` : '') +
-        `<g clip-path="url(#${clip})"><g fill="${mix(color, multiply(color, color), deepen)}">${bands}</g>${overlay}</g></g>`
+          `<g filter="url(#${id('under')})">${bounds([d], 14)}` +
+          (under ? `<path d="${d}" fill="${mix(color, paper, tint)}"/>` : '') +
+          `<g clip-path="url(#${clip})"><g fill="${mix(color, multiply(color, color), deepen)}">${bands}</g>${overlay}</g></g>`,
       );
     },
 

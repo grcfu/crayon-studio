@@ -23,12 +23,12 @@ const PROP_COLORS = {
 /** Where each thing sits in the room by default, back to front. */
 export const PROPS = {
   pinboard: { x: 1566, y: 448, scale: 1, on: 'wall' },
-  camera: { x: 724, y: 461, scale: 1, on: 'desk' },
-  boba: { x: 822, y: 468, scale: 1, on: 'desk' },
-  laptop: { x: 1000, y: 469, scale: 1, on: 'desk' },
-  whisk: { x: 1270, y: 465, scale: 1, on: 'desk' },
-  gloss: { x: 1178, y: 466, scale: 1, on: 'desk' },
-  polish: { x: 1142, y: 471, scale: 1, on: 'desk' },
+  camera: { x: 724, y: 489, scale: 1, on: 'desk' },
+  boba: { x: 822, y: 496, scale: 1, on: 'desk' },
+  laptop: { x: 1000, y: 497, scale: 1, on: 'desk' },
+  whisk: { x: 1270, y: 493, scale: 1, on: 'desk' },
+  gloss: { x: 1178, y: 494, scale: 1, on: 'desk' },
+  polish: { x: 1142, y: 499, scale: 1, on: 'desk' },
   bag: { x: 1540, y: 886, scale: 1, on: 'floor' },
   volleyball: { x: 1742, y: 934, scale: 1, on: 'floor' },
 };
@@ -335,7 +335,7 @@ export function props({ cam, seed = 31, prefix = 'prop', show = {}, moved = {}, 
   Object.keys(PROPS).forEach((name, i) => {
     if (show[name] === false) return;
     const spot = { ...PROPS[name], ...(moved[name] || {}) };
-    const art = makeInk({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.cream, lineWidth: 2, frame: cam });
+    const art = makeInk({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.cream, lineWidth: 2, frame: cam, slip: 1.3 });
     const P = (d) => cam.T(warpPath(d, (x, y) => [spot.x + x * spot.scale, spot.y + y * spot.scale]));
     const drawn = DRAW[name]({ art, P, C, S: spot.scale * cam.zoom, text });
     layers[spot.on].push(art.defs(), ...drawn);
