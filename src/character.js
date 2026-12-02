@@ -206,11 +206,11 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
     return [
       art.fill(m('M 162 126 C 166 112 184 108 194 121 C 183 114 172 116 162 126 Z'), C.lidShadow, { under: false, opacity: 0.42 }),
       art.flat(m('M 165 127.5 Q 177 115.5 191 127.5 Q 179 136.5 165 127.5 Z'), '#fffaf2'),
-      art.flat(circle(x(178.6), 126.6, 6.1), '#3b271b'),
+      art.flat(circle(x(178.6), 126.6, 6.1), '#2b1a10'),
       art.flat(circle(x(178.6), 126.6, 2.7), '#140d0a'),
       art.flat(circle(x(176.3), 124.2, 1.7), '#ffffff'),
       art.flat(circle(x(180.8), 128.8, 0.8), '#ffffff', 0.8),
-      art.line(m('M 189.5 119.5 Q 177 110.5 166 119'), { w: 1, color: softInk }),
+      art.line(m('M 186.5 118.5 Q 177 112.5 168.5 118'), { w: 0.9, color: softInk, opacity: 0.4 }),
       art.line(m('M 191.5 128 Q 177 113.5 163.5 126.5'), { w: 3.2, taper: 'start' }),
       art.line(m('M 164 126.8 Q 160 124.5 157 120'), { w: 2.2, taper: 'end' }),
       art.line(m('M 167 122.5 Q 164 119.5 163 116'), { w: 1.3, taper: 'end' }),
@@ -246,9 +246,11 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
   head.push(strands(swoop, 3, { w: [2.5, 5], color: C.hairLight, spread: 12, opacity: 0.85 }));
   head.push(strands(tuck, 2, { w: [2, 4], color: C.hairLight, spread: 10, opacity: 0.85 }));
   // the shine: short streaks where the paper shows through
-  head.push(art.line('M 212 30 C 234 32 254 46 262 68', { w: 5, color: C.cream, opacity: 0.8 }));
-  head.push(art.line('M 222 44 C 236 48 246 58 252 72', { w: 2.5, color: C.cream, opacity: 0.7 }));
-  head.push(art.line('M 166 36 C 152 42 142 54 138 70', { w: 4, color: C.cream, opacity: 0.75 }));
+  // in the hair's own light-brown rather than bare paper, so black hair keeps a
+  // soft sheen instead of a hard pale stripe
+  head.push(art.line('M 212 30 C 234 32 254 46 262 68', { w: 5, color: mix(C.hairLight, C.cream, 0.3), opacity: 0.75 }));
+  head.push(art.line('M 222 44 C 236 48 246 58 252 72', { w: 2.5, color: mix(C.hairLight, C.cream, 0.3), opacity: 0.6 }));
+  head.push(art.line('M 166 36 C 152 42 142 54 138 70', { w: 4, color: mix(C.hairLight, C.cream, 0.3), opacity: 0.7 }));
   head.push(strands(swoopInner, 3, { w: [1.5, 3], color: C.hairLight, spread: 10, opacity: 0.8 }), strands(tuckInner, 2, { w: [1.5, 3], color: C.hairLight, spread: 8, opacity: 0.8 }));
   head.push(strands(swoop, 8, { spread: 12, w: [1, 2.2] }), strands(swoopInner, 6, { spread: 9 }), strands(swoopFlick, 6, { spread: 8, taper: 'end', w: [1, 2.2] }));
   head.push(strands(tuck, 7, { spread: 11, w: [1, 2.2] }), strands(tuckInner, 5, { spread: 8 }), strands(tuckFlick, 6, { spread: 8, taper: 'end', w: [1, 2.2] }));
