@@ -35,7 +35,7 @@ const state = {
   show: Object.fromEntries(Object.keys(PROP_NAMES).map((k) => [k, true])),
   sound: defaultSound(),
   banner: { name: 'grace fu', guide: true, gesture: 'boba', side: 'right', big: false },
-  end: { text: 'thanks for watching' },
+  end: { text: 'thanks for watching', layout: 'subscribe' },
 };
 let mode = 'intro';
 const music = { buffer: null, name: '', volume: 0.6, on: true };
@@ -104,6 +104,7 @@ function endOptions() {
     look: 'after',
     episode: state.end.text.trim().toLowerCase() || ' ',
     slots: true,
+    slotLayout: state.end.layout,
     show,
     graceColors,
     pattern: state.pattern,
@@ -507,6 +508,13 @@ for (const [id, key] of [['bpose', 'gesture'], ['bside', 'side']]) {
 $('bbig').onchange = (e) => { state.banner.big = e.target.checked; renderFlat(); };
 $('guide').onchange = (e) => { state.banner.guide = e.target.checked; renderFlat(); };
 $('endtext').oninput = (e) => { state.end.text = e.target.value; changed(); };
+$('endlayout').querySelectorAll('.choice').forEach((b) => {
+  b.onclick = () => {
+    $('endlayout').querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+    state.end.layout = b.dataset.v;
+    changed();
+  };
+});
 
 // ----------------------------------------------------------------- export
 function save(blob, filename) {

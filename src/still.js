@@ -15,14 +15,33 @@ import { hand as drawHand, inHand, hangingDress, smallDress } from './hand.js';
 import { FONT, fitText, escapeXml, textWidth } from './type.js';
 import { lettering, letteringWidth } from './lettering.js';
 
-/** Where the end screen leaves room for YouTube's own clickable things. */
-export const SLOTS = {
-  videos: [
-    { x: 150, y: 272, w: 640, h: 360 },
-    { x: 150, y: 668, w: 640, h: 360 },
-  ],
-  subscribe: { x: 952, y: 806, r: 86 },
+/**
+ * Where the end screen leaves room for YouTube's own clickable things.
+ * Three arrangements, because a first video has nothing to link to yet:
+ *   two        two taped frames and the subscribe circle
+ *   one        one frame and the subscribe circle
+ *   subscribe  no frames at all, just a bigger circle
+ */
+export const SLOT_LAYOUTS = {
+  two: {
+    videos: [
+      { x: 150, y: 272, w: 640, h: 360 },
+      { x: 150, y: 668, w: 640, h: 360 },
+    ],
+    subscribe: { x: 952, y: 806, r: 86 },
+  },
+  one: {
+    videos: [{ x: 150, y: 272, w: 640, h: 360 }],
+    subscribe: { x: 952, y: 806, r: 86 },
+  },
+  subscribe: {
+    videos: [],
+    subscribe: { x: 398, y: 468, r: 142 },
+  },
 };
+
+/** The old name, kept so anything that imported it still works. */
+export const SLOTS = SLOT_LAYOUTS.two;
 
 export const FRAME = { width: 1920, height: 1080 };
 
@@ -207,6 +226,7 @@ export function still({
   draft = {},
   bare = false,
   slots = false,
+  slotLayout = 'two',
   stage = 0,
   curl = false,
   pattern = 'dots',
@@ -315,6 +335,7 @@ ${page.over}
   }
   // ---- the end screen's empty frames, where her next videos will sit
   if (slots) {
+    const plan = SLOT_LAYOUTS[slotLayout] || SLOT_LAYOUTS.two;
     const art = makeLoose({ prefix: `${prefix}-slots`, seed: seed + 99, paper: C.paper, ink: C.pencil, lineWidth: 2.6, slip: 2.5, wobble: 2 });
     parts.push(art.defs());
     const tape = (x, y, deg) => {
@@ -323,7 +344,7 @@ ${page.over}
       const d = `M ${m(-34, -13)} L ${m(34, -13)} L ${m(34, 13)} L ${m(-34, 13)} Z`;
       parts.push(art.fill(d, C.butter, { opacity: 0.75 }), art.outline(d, { w: 1.4 }));
     };
-    for (const { x, y, w, h } of SLOTS.videos) {
+    for (const { x, y, w, h } of plan.videos) {
       const d = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`;
       parts.push(art.fill(`M ${x - 14} ${y - 14} L ${x + w + 14} ${y - 14} L ${x + w + 14} ${y + h + 14} L ${x - 14} ${y + h + 14} Z`, '#fffdf6', { opacity: 0.96 }));
       parts.push(art.outline(`M ${x - 14} ${y - 14} L ${x + w + 14} ${y - 14} L ${x + w + 14} ${y + h + 14} L ${x - 14} ${y + h + 14} Z`, { w: 2.6 }));
@@ -335,19 +356,34 @@ ${page.over}
       tape(x + 26, y - 12, -24);
       tape(x + w - 26, y + h + 10, -18);
     }
-    const s = SLOTS.subscribe;
+    const s = plan.subscribe;
     const ring = circle(s.x, s.y, s.r);
+    if (!plan.videos.length) {
+      // a paper disc behind it, so it sits on the drawing instead of in it
+      parts.push(art.fill(circle(s.x, s.y, s.r + 16), '#fffdf6', { opacity: 0.97 }));
+      parts.push(art.outline(circle(s.x, s.y, s.r + 16), { w: 2.2, maxLen: 200 }));
+    }
     parts.push(art.fill(ring, '#fffdf6', { opacity: 0.97 }));
     parts.push(art.outline(ring, { w: 2.4, maxLen: 200 }));
     parts.push(art.outline(circle(s.x, s.y, s.r - 12), { w: 1.3, maxLen: 200 }));
     const ink = mix(C.woodDark, '#2f1f14', 0.4);
+    if (!plan.videos.length) {
+      tape(s.x - s.r * 0.72, s.y - s.r * 0.78, -38);
+      tape(s.x + s.r * 0.74, s.y + s.r * 0.76, -32);
+    }
+    const size = plan.videos.length ? 34 : 44;
+    const first = plan.videos[0];
+    // with frames the word sits under the circle; on its own it goes above,
+    // where the wall is clear instead of across the desk
+    const subY = first ? s.y + s.r + size + 12 : s.y - s.r - 34;
     if (lettered) {
       const label = (line, cx, baseY, px) => lettering(art, line, cx - (letteringWidth(line) * px) / 200, baseY, px, { color: ink, weight: 0.15 });
-      parts.push(label('watch this next', SLOTS.videos[0].x + SLOTS.videos[0].w / 2, SLOTS.videos[0].y - 28, 38));
-      parts.push(label('subscribe', s.x, s.y + s.r + 52, 38));
+      if (first) parts.push(label('watch this next', first.x + first.w / 2, first.y - 28, 38));
+      parts.push(label('subscribe', s.x, first ? subY + 6 : subY, size + 4));
     } else {
-      parts.push(`<text x="${SLOTS.videos[0].x + SLOTS.videos[0].w / 2}" y="${SLOTS.videos[0].y - 34}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">watch this next</text>`);
-      parts.push(`<text x="${s.x}" y="${s.y + s.r + 46}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">subscribe</text>`);
+      const label = (line, cx, baseY, px) => `<text x="${cx}" y="${baseY}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="${px}" fill="${ink}" opacity="0.85">${line}</text>`;
+      if (first) parts.push(label('watch this next', first.x + first.w / 2, first.y - 34, 34));
+      parts.push(label('subscribe', s.x, subY, size));
     }
   }
 

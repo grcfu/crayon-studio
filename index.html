@@ -62,7 +62,13 @@
       <label>the line across the top
         <input id="endtext" type="text" maxlength="26" value="thanks for watching" spellcheck="false">
       </label>
-      <p class="hint">the two taped frames and the circle are where you drop youtube's own end-screen elements — a video in each frame, your channel on the circle.</p>
+      <label>what goes on it</label>
+      <div class="choices" id="endlayout">
+        <button class="choice" data-v="two">two videos + subscribe</button>
+        <button class="choice" data-v="one">one video + subscribe</button>
+        <button class="choice on" data-v="subscribe">just subscribe</button>
+      </div>
+      <p class="hint">the frames and the circle are where you drop youtube's own end-screen elements. with nothing to link to yet, "just subscribe" leaves the frames off.</p>
       <div class="row"><button id="end-png" class="big">download end screen png · 1920×1080</button></div>
     </details>
 
@@ -149,7 +155,7 @@
 
     <details class="only-intro">
       <summary>export</summary>
-      <label class="checkline"><input id="withsound" type="checkbox" checked> include the sound</label>
+      <label class="checkline"><input id="withsound" type="checkbox"> include the sound</label>
       <label>video</label>
       <div class="row">
         <button id="mp4-1080" class="big">download mp4 · 1080p</button>
