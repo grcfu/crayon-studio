@@ -121,7 +121,7 @@ async function renderFlat() {
   $('building-bar').style.setProperty('--p', '55%');
   try {
     const svg = mode === 'banner' ? banner(bannerOptions(state.banner.guide)) : still(endOptions());
-    const canvas = await svgCanvas(svg, 960, 540);
+    const canvas = await svgCanvas(svg, PREVIEW.width, PREVIEW.height);
     ctx.drawImage(canvas, 0, 0);
     $('cutlabel').textContent = '';
   } finally {
@@ -169,6 +169,25 @@ async function rebuild() {
 
 // ---------------------------------------------------------------- playback
 const ctx = $('preview').getContext('2d');
+ctx.imageSmoothingQuality = 'high';
+const PREVIEW = { width: 1920, height: 1080 };
+
+// Cuts are cached small so playback stays smooth, which means the picture on
+// screen is a blown-up half-size drawing. The moment it settles on one cut we
+// draw that cut again at full size, so a paused frame is as sharp as a
+// download. `sharpToken` throws away a redraw that has been overtaken.
+let sharpToken = 0;
+let sharpTimer = null;
+function sharpen(options) {
+  clearTimeout(sharpTimer);
+  const mine = ++sharpToken;
+  sharpTimer = setTimeout(async () => {
+    try {
+      const canvas = await drawCut(options, PREVIEW.width, PREVIEW.height);
+      if (mine === sharpToken && !playing) ctx.drawImage(canvas, 0, 0);
+    } catch { /* the next redraw will do */ }
+  }, 90);
+}
 
 // ---- the speaker: one audio context, woken by the first press of play
 let actx = null;
@@ -225,7 +244,9 @@ function draw(i) {
     }
   }
   const canvas = cache.get(cuts[cut]?.key);
-  if (canvas) ctx.drawImage(canvas, 0, 0);
+  if (canvas) ctx.drawImage(canvas, 0, 0, PREVIEW.width, PREVIEW.height);
+  if (!playing && cuts[cut]) sharpen(JSON.parse(cuts[cut].key));
+  else sharpToken++;
   $('clock').textContent = `${clock.toFixed(1)}s / ${total.toFixed(1)}s`;
   $('cutlabel').textContent = `cut ${cut + 1} of ${cuts.length}`;
   [...$('timeline').children].forEach((seg, k) => {
