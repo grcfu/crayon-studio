@@ -158,7 +158,7 @@ export function strokeShape(pts, { w = 2, taper = 'both', rand = Math.random, wa
 }
 
 /** Split a point list where the direction turns sharply, and where a run gets long. */
-function splitRuns(pts, closed, rand, maxLen) {
+export function splitRuns(pts, closed, rand, maxLen) {
   const L = lengths(pts);
   const cuts = [0];
   let lastCut = 0;
@@ -191,7 +191,7 @@ function splitRuns(pts, closed, rand, maxLen) {
 
 
 /** A straight run of points from p to q with a very slight bow, ready for strokeShape. */
-function linePts(p, q, bow = 0) {
+export function linePts(p, q, bow = 0) {
   const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
   const n = Math.max(3, Math.ceil(len / 5));
   const nx = -(q[1] - p[1]) / len;
