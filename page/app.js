@@ -115,7 +115,12 @@ function endOptions() {
   };
 }
 
+// Clicking through the options starts a new drawing before the last one has
+// finished. Only the newest may paint, or an older, slower one lands on top.
+let flatToken = 0;
 async function renderFlat() {
+  const mine = ++flatToken;
+  const drawnFor = mode;
   const bar = $('building');
   bar.classList.remove('hidden');
   $('building-text').textContent = 'drawing…';
@@ -123,10 +128,11 @@ async function renderFlat() {
   try {
     const svg = mode === 'banner' ? banner(bannerOptions(state.banner.guide)) : still(endOptions());
     const canvas = await svgCanvas(svg, PREVIEW.width, PREVIEW.height);
+    if (mine !== flatToken || mode !== drawnFor) return;
     ctx.drawImage(canvas, 0, 0);
     $('cutlabel').textContent = '';
   } finally {
-    bar.classList.add('hidden');
+    if (mine === flatToken) bar.classList.add('hidden');
   }
 }
 
@@ -185,7 +191,7 @@ function sharpen(options) {
   sharpTimer = setTimeout(async () => {
     try {
       const canvas = await drawCut(options, PREVIEW.width, PREVIEW.height);
-      if (mine === sharpToken && !playing) ctx.drawImage(canvas, 0, 0);
+      if (mine === sharpToken && !playing && mode === 'intro') ctx.drawImage(canvas, 0, 0);
     } catch { /* the next redraw will do */ }
   }, 90);
 }
@@ -245,8 +251,8 @@ function draw(i) {
     }
   }
   const canvas = cache.get(cuts[cut]?.key);
-  if (canvas) ctx.drawImage(canvas, 0, 0, PREVIEW.width, PREVIEW.height);
-  if (!playing && cuts[cut]) sharpen(JSON.parse(cuts[cut].key));
+  if (canvas && mode === 'intro') ctx.drawImage(canvas, 0, 0, PREVIEW.width, PREVIEW.height);
+  if (!playing && mode === 'intro' && cuts[cut]) sharpen(JSON.parse(cuts[cut].key));
   else sharpToken++;
   $('clock').textContent = `${clock.toFixed(1)}s / ${total.toFixed(1)}s`;
   $('cutlabel').textContent = `cut ${cut + 1} of ${cuts.length}`;
@@ -313,7 +319,9 @@ document.querySelectorAll('#tabs .tab').forEach((tab) => {
     mode = tab.dataset.tab;
     document.body.dataset.mode = mode;
     document.querySelectorAll('#tabs .tab').forEach((t) => t.classList.toggle('on', t === tab));
-    if (mode === 'intro') draw(cut);
+    if (mode === 'intro') {
+      if (introStale) { introStale = false; rebuild(); } else draw(cut);
+    }
     else {
       playing = false;
       stopMusic();
@@ -336,11 +344,12 @@ document.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- controls
 let timer = null;
+let introStale = false;
 function changed() {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    rebuild();
-    if (mode !== 'intro') renderFlat();
+    if (mode === 'intro') rebuild();
+    else { introStale = true; renderFlat(); }
   }, 450);
 }
 
