@@ -1,0 +1,10 @@
+{
+  "name": "crayon-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hand-drawn crayon intro, banner and end screen for the grace fu YouTube channel.",
+  "scripts": {
+    "sheet": "node tools/character-sheet.mjs"
+  }
+}
