@@ -45,6 +45,7 @@ export function makeLoose({
     const b = box(paths);
     return `<rect x="${r1(b.x0 - pad)}" y="${r1(b.y0 - pad)}" width="${r1(b.x1 - b.x0 + pad * 2)}" height="${r1(b.y1 - b.y0 + pad * 2)}" fill="none"/>`;
   };
+  let clips = 0;
   const hidden = (d) => {
     if (!frame) return false;
     const b = box([d]);
@@ -118,8 +119,20 @@ export function makeLoose({
       return '';
     },
 
-    dots() {
-      return '';
+    /** Hand-dabbed dots across a shape, no two quite the same. */
+    dots(d, color, { size = 22, r = 3.2, opacity = 1 } = {}) {
+      if (hidden(d)) return '';
+      const b = box([d]);
+      let body = '';
+      let row = 0;
+      for (let y = b.y0 - size; y < b.y1 + size; y += size / 2, row++) {
+        for (let x = b.x0 - size + (row % 2 ? size / 2 : 0); x < b.x1 + size; x += size) {
+          const rx = r * (0.8 + rand() * 0.4);
+          body += `<ellipse cx="${r1(x + (rand() - 0.5) * size * 0.22)}" cy="${r1(y + (rand() - 0.5) * size * 0.22)}" rx="${r1(rx)}" ry="${r1(rx * (0.8 + rand() * 0.4))}"/>`;
+        }
+      }
+      const clip = id(`dots${clips++}`);
+      return `<clipPath id="${clip}"><path d="${d}"/></clipPath><g clip-path="url(#${clip})" fill="${color}"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${body}</g>`;
     },
 
     dashed(d, { w = 1.3, on = 9, off = 7, color = ink } = {}) {
