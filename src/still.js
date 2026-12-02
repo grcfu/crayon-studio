@@ -5,7 +5,7 @@
 // Grace is the only thing drawn in full ink and the only thing wearing navy,
 // so the eye goes to her.
 
-import { warpPath, mix } from './crayon.js';
+import { warpPath, mix, circle } from './crayon.js';
 import { makeInk } from './ink.js';
 import { makeLoose } from './loose.js';
 import { set, SET, SET_COLORS } from './set.js';
@@ -13,6 +13,15 @@ import { DRAW, PROP_COLORS } from './props.js';
 import { character, BOARD } from './character.js';
 import { hand as drawHand, inHand, hangingDress, smallDress } from './hand.js';
 import { FONT, fitText, escapeXml, textWidth } from './type.js';
+
+/** Where the end screen leaves room for YouTube's own clickable things. */
+export const SLOTS = {
+  videos: [
+    { x: 150, y: 272, w: 640, h: 360 },
+    { x: 150, y: 668, w: 640, h: 360 },
+  ],
+  subscribe: { x: 952, y: 806, r: 86 },
+};
 
 export const FRAME = { width: 1920, height: 1080 };
 
@@ -141,6 +150,7 @@ export function still({
   reach = null,
   draft = {},
   bare = false,
+  slots = false,
   stage = 0,
   curl = false,
   pattern = 'dots',
@@ -244,6 +254,38 @@ ${page.over}
           : '';
     parts.push(art.defs(), drawHand({ art, at: spot, size, angle, pose, held }));
   }
+  // ---- the end screen's empty frames, where her next videos will sit
+  if (slots) {
+    const art = makeLoose({ prefix: `${prefix}-slots`, seed: seed + 99, paper: C.paper, ink: C.pencil, lineWidth: 2.6, slip: 2.5, wobble: 2 });
+    parts.push(art.defs());
+    const tape = (x, y, deg) => {
+      const a = (deg * Math.PI) / 180;
+      const m = (px, py) => `${(x + px * Math.cos(a) - py * Math.sin(a)).toFixed(1)} ${(y + px * Math.sin(a) + py * Math.cos(a)).toFixed(1)}`;
+      const d = `M ${m(-34, -13)} L ${m(34, -13)} L ${m(34, 13)} L ${m(-34, 13)} Z`;
+      parts.push(art.fill(d, C.butter, { opacity: 0.75 }), art.outline(d, { w: 1.4 }));
+    };
+    for (const { x, y, w, h } of SLOTS.videos) {
+      const d = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`;
+      parts.push(art.fill(`M ${x - 14} ${y - 14} L ${x + w + 14} ${y - 14} L ${x + w + 14} ${y + h + 14} L ${x - 14} ${y + h + 14} Z`, '#fffdf6', { opacity: 0.96 }));
+      parts.push(art.outline(`M ${x - 14} ${y - 14} L ${x + w + 14} ${y - 14} L ${x + w + 14} ${y + h + 14} L ${x - 14} ${y + h + 14} Z`, { w: 2.6 }));
+      parts.push(art.fill(d, mix(C.paper, C.honey, 0.14), { opacity: 0.9 }), art.outline(d, { w: 1.6 }));
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      parts.push(art.fill(`M ${cx - 26} ${cy - 34} L ${cx + 34} ${cy} L ${cx - 26} ${cy + 34} Z`, mix(C.pencil, C.paper, 0.25), { opacity: 0.8 }));
+      parts.push(art.outline(`M ${cx - 26} ${cy - 34} L ${cx + 34} ${cy} L ${cx - 26} ${cy + 34} Z`, { w: 1.8 }));
+      tape(x + 26, y - 12, -24);
+      tape(x + w - 26, y + h + 10, -18);
+    }
+    const s = SLOTS.subscribe;
+    const ring = circle(s.x, s.y, s.r);
+    parts.push(art.fill(ring, '#fffdf6', { opacity: 0.97 }));
+    parts.push(art.outline(ring, { w: 2.4, maxLen: 200 }));
+    parts.push(art.outline(circle(s.x, s.y, s.r - 12), { w: 1.3, maxLen: 200 }));
+    const ink = mix(C.woodDark, '#2f1f14', 0.4);
+    parts.push(`<text x="${SLOTS.videos[0].x + SLOTS.videos[0].w / 2}" y="${SLOTS.videos[0].y - 34}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">watch this next</text>`);
+    parts.push(`<text x="${s.x}" y="${s.y + s.r + 46}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="34" fill="${ink}" opacity="0.85">subscribe</text>`);
+  }
+
   parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor }));
   parts.push(page.over);
 
