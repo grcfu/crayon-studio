@@ -1,0 +1,189 @@
+// still.js
+// One finished still: the room, Grace's things, Grace, and the episode title.
+//
+// The room and the props are drawn with the loose pencil hand and kept pale.
+// Grace is the only thing drawn in full ink and the only thing wearing navy,
+// so the eye goes to her.
+
+import { warpPath, mix } from './crayon.js';
+import { makeInk } from './ink.js';
+import { makeLoose } from './loose.js';
+import { set, SET, SET_COLORS } from './set.js';
+import { DRAW, PROP_COLORS } from './props.js';
+import { character, BOARD } from './character.js';
+import { FONT, fitText, escapeXml, textWidth } from './type.js';
+
+export const FRAME = { width: 1920, height: 1080 };
+
+// Grace is 165 cm tall; on her board that is the span from her crown to her feet.
+const CROWN = 8;
+const SOLES = 838;
+
+/** Where each thing sits in the room, and how big one unit of its drawing is in cm. */
+export const VIEW = { eye: [14, 118, 395], yaw: 27, pitch: 3, focal: 1550 };
+
+export const PLACE = {
+  pinboard: { X: SET.corner, Y: 128, Z: 116, cm: 0.28, on: 'sideWall' },
+  camera: { X: 46, Y: SET.desk.top, Z: 26, cm: 0.15 },
+  boba: { X: 72, Y: SET.desk.top, Z: 44, cm: 0.16 },
+  laptop: { X: 112, Y: SET.desk.top, Z: 28, cm: 0.155 },
+  polish: { X: 150, Y: SET.desk.top, Z: 46, cm: 0.17 },
+  gloss: { X: 161, Y: SET.desk.top, Z: 43, cm: 0.17 },
+  whisk: { X: 182, Y: SET.desk.top, Z: 30, cm: 0.165 },
+  bag: { X: 256, Y: 0, Z: 160, cm: 0.2 },
+  volleyball: { X: 112, Y: 0, Z: 78, cm: 0.18 },
+};
+
+/** The room's colours, carried onto Grace's things so the picture stays one family. */
+function propColors(C) {
+  return {
+    ...PROP_COLORS,
+    cream: C.paper,
+    paper: C.paper,
+    paintShade: mix(C.paper, C.honey, 0.18),
+    navy: C.woodDeep,
+    blue: mix(C.butter, C.paper, 0.4),
+    butter: C.butter,
+    rose: C.honey,
+    blush: mix(C.butter, C.honey, 0.35),
+    tea: mix(C.butter, C.paper, 0.3),
+    pearl: C.woodDark,
+    brass: C.honey,
+    gold: C.honey,
+    wood: C.wood,
+    woodDark: C.woodDeep,
+    woodLight: C.wood,
+    silver: mix(C.paper, C.honey, 0.12),
+    silverDark: mix(C.paper, C.honey, 0.3),
+    black: '#6a4630',
+    blackLight: '#8a6448',
+    bezel: '#6a4630',
+    cork: mix(C.honey, C.paper, 0.3),
+    corkDark: C.woodDeep,
+    screen: C.butter,
+    leaf: C.leaf,
+    leafDark: mix(C.leaf, C.woodDeep, 0.3),
+    glass: C.glow,
+    sky: C.sky,
+    steel: mix(C.paper, C.woodDeep, 0.3),
+    batter: mix(C.butter, C.paper, 0.25),
+    brown: C.woodDark,
+  };
+}
+
+/** The paper, and the grain laid back over the finished drawing. */
+function paper(prefix, C) {
+  const { width: w, height: h } = FRAME;
+  return {
+    under: `<rect width="${w}" height="${h}" fill="${C.paper}"/>`,
+    over: `<filter id="${prefix}-grain" x="0" y="0" width="100%" height="100%">
+  <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="4" result="n"/>
+  <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.42  0 0 0 0 0.32  0 0 0 0 0.22  0 0 0 0.1 0"/>
+</filter>
+<rect width="${w}" height="${h}" filter="url(#${prefix}-grain)"/>`,
+  };
+}
+
+/**
+ * The title across the top, typed one letter at a time.
+ *   typed  how many letters are showing (leave out for all of them)
+ */
+export function title(text, { typed, prefix = 't', colors = SET_COLORS } = {}) {
+  if (!text) return '';
+  const full = text.toLowerCase();
+  const shown = typed === undefined ? full : full.slice(0, Math.max(0, typed));
+  const size = fitText(full, 1460, 168);
+  const y = 148;
+  const w = textWidth(full, size);
+  const x = FRAME.width / 2 - w / 2;
+  const ink = mix(colors.woodDark, '#2f1f14', 0.45);
+  let s = `<text x="${x.toFixed(1)}" y="${y}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
+  if (typed !== undefined && typed <= full.length) {
+    const cx = x + textWidth(shown, size) + size * 0.06;
+    s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.76).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.88).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
+  }
+  // a quick underline, drawn as if swept in by hand
+  const art = makeLoose({ prefix: `${prefix}-rule`, seed: 9, ink, lineWidth: 3 });
+  s += art.defs() + art.line(`M ${(x - 6).toFixed(1)} ${y + size * 0.26} L ${(x + w + 6).toFixed(1)} ${(y + size * 0.26 + 3).toFixed(1)}`, { w: 3.4, opacity: 0.35 });
+  return s;
+}
+
+/**
+ * One still.
+ *   look    'before' (pajamas), 'after' (dress) or 'none'
+ *   show    which things are out, for example { boba: false }
+ *   episode the title across the top; typed limits how much of it has arrived
+ *   hand    'loose' draws Grace with the same sketchy hand as the room, 'ink' with the firmer pen
+ */
+export function still({
+  look = 'after',
+  show = {},
+  episode = 'a day in my life',
+  typed,
+  seed = 21,
+  prefix = 's',
+  view = {},
+  grace = { X: 224, Z: 118 },
+  hand = 'loose',
+  graceColors = null,
+  colors = {},
+} = {}) {
+  const C = { ...SET_COLORS, ...colors };
+  const PC = propColors(C);
+  const world = set({ seed, prefix: `${prefix}-set`, view: { ...VIEW, ...view }, colors, frame: FRAME });
+  const cam = world.cam;
+  const page = paper(prefix, C);
+  const parts = [page.under, world.svg];
+
+  // ---- Grace's things, each standing at its own spot in the room
+  const out = look === 'after' ? { ...show, boba: false } : show;
+  const behind = [];
+  const infront = [];
+  Object.keys(PLACE).forEach((name, i) => {
+    if (out[name] === false) return;
+    const spot = PLACE[name];
+    const art = makeLoose({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.paper, ink: C.pencil, lineWidth: 2, frame: FRAME, slip: 2.2 });
+    const plane = spot.on === 'sideWall' ? cam.side(spot.X) : cam.facing(spot.Z);
+    const toPlane = spot.on === 'sideWall' ? (x, y) => [spot.Z + x * spot.cm, spot.Y - y * spot.cm] : (x, y) => [spot.X + x * spot.cm, spot.Y - y * spot.cm];
+    const P = (d) => plane(warpPath(d, toPlane));
+    const S = spot.cm * cam.scale(spot.X, spot.Y, spot.Z);
+    const drawn = [art.defs(), ...DRAW[name]({ art, P, C: PC, S, text: '' })].join('\n');
+    (spot.Z > grace.Z ? infront : behind).push(drawn);
+  });
+  parts.push(behind.join('\n'));
+
+  // ---- Grace: the only thing in full ink, and the only navy in the picture
+  if (look !== 'none') {
+    const feet = cam.project(grace.X, 0, grace.Z);
+    const head = cam.project(grace.X, 165, grace.Z);
+    const k = Math.hypot(head[0] - feet[0], head[1] - feet[1]) / (SOLES - CROWN);
+    const dressed = look === 'before' ? { pajama: mix(C.butter, C.paper, 0.35), pajamaTrim: C.honey, roller: C.honey } : {};
+    const fig = character({
+      look,
+      seed: seed + 3,
+      prefix: `${prefix}-grace`,
+      // her straw and her necklace follow the room; the dress keeps its navy
+      colors: {
+        navy: C.woodDeep,
+        gold: C.honey,
+        ...(hand === 'loose' ? { hair: '#4a342a', hairDark: '#2e1f18', hairLight: '#8d6c4e' } : {}),
+        ...dressed,
+        ...(graceColors || {}),
+      },
+      ...(hand === 'loose'
+        ? { kit: makeLoose, kitOptions: { ink: '#4a3328', lineWidth: 2.4, slip: 2, wobble: 1.5 } }
+        : {}),
+    });
+    parts.push(
+      `<ellipse cx="${feet[0].toFixed(1)}" cy="${(feet[1] + 4).toFixed(1)}" rx="${(46 * cam.scale(grace.X, 0, grace.Z)).toFixed(1)}" ry="${(7 * cam.scale(grace.X, 0, grace.Z)).toFixed(1)}" fill="${C.woodDark}" opacity="0.14"/>`,
+      `<g transform="translate(${feet[0].toFixed(1)} ${feet[1].toFixed(1)}) scale(${k.toFixed(4)}) translate(${-BOARD.width / 2} ${-SOLES})">${fig.svg}</g>`,
+    );
+  }
+  parts.push(infront.join('\n'));
+  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C }));
+  parts.push(page.over);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FRAME.width} ${FRAME.height}" width="${FRAME.width}" height="${FRAME.height}">
+${parts.join('\n')}
+</svg>`;
+}
