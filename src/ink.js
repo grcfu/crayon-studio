@@ -6,11 +6,14 @@
 //           lifts the pen at corners, heavier on the shadow side
 //   wash    marker / watercolour fill: uneven coverage, faint streaks and a
 //           darker rim where the pigment pools. No gradients.
+//   marker  broad marker strokes laid side by side, darker where two overlap
+//   hatch   parallel pen strokes for shadows
+//   crayon  waxy scribbled strokes with paper grain showing through
 //
 // Everything is driven by `seed`, so the same drawing can be redrawn slightly
 // differently for each frame of an animation.
 
-import { mix } from './crayon.js';
+import { mix, multiply } from './crayon.js';
 
 const r1 = (n) => Math.round(n * 10) / 10;
 
@@ -186,15 +189,97 @@ function splitRuns(pts, closed, rand, maxLen) {
   return runs;
 }
 
+
+/** A straight run of points from p to q with a very slight bow, ready for strokeShape. */
+function linePts(p, q, bow = 0) {
+  const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+  const n = Math.max(3, Math.ceil(len / 5));
+  const nx = -(q[1] - p[1]) / len;
+  const ny = (q[0] - p[0]) / len;
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const b = Math.sin(Math.PI * t) * bow;
+    pts.push([p[0] + (q[0] - p[0]) * t + nx * b, p[1] + (q[1] - p[1]) * t + ny * b]);
+  }
+  return pts;
+}
+
+/**
+ * Parallel lines across a closed shape, cut to the parts that lie inside it.
+ * Returns [[x1, y1], [x2, y2]] pieces. Lines are unevenly spaced and never quite parallel.
+ */
+export function hatchLines(d, { angle = 40, gap = 7, rand = Math.random, jitter = 0.35, inset = 2 } = {}) {
+  const a = (angle * Math.PI) / 180;
+  const ux = Math.cos(a);
+  const uy = Math.sin(a);
+  const vx = -uy;
+  const vy = ux;
+  let lo = Infinity;
+  let hi = -Infinity;
+  const polys = flatten(d, 4).map((sub) =>
+    sub.pts.map(([x, y]) => {
+      const v = x * vx + y * vy;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+      return [x * ux + y * uy, v];
+    }),
+  );
+  const out = [];
+  for (let c = lo + gap * (0.3 + rand() * 0.5); c < hi; c += gap * (1 - jitter + rand() * 2 * jitter)) {
+    const hits = [];
+    for (const pts of polys) {
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const q = pts[(i + 1) % pts.length];
+        if (p[1] < c !== q[1] < c) hits.push(p[0] + ((c - p[1]) / (q[1] - p[1])) * (q[0] - p[0]));
+      }
+    }
+    hits.sort((m, n) => m - n);
+    for (let i = 0; i + 1 < hits.length; i += 2) {
+      const u0 = hits[i] + inset * (rand() * 1.6 - 0.3);
+      const u1 = hits[i + 1] - inset * (rand() * 1.6 - 0.3);
+      if (u1 - u0 < 3) continue;
+      const lean = (rand() - 0.5) * gap * 0.45;
+      out.push([
+        [u0 * ux + c * vx, u0 * uy + c * vy],
+        [u1 * ux + (c + lean) * vx, u1 * uy + (c + lean) * vy],
+      ]);
+    }
+  }
+  return out;
+}
+
+/**
+ * A camera: maps "room" coordinates onto the 1920 x 1080 frame.
+ * Shapes are moved and scaled as path data, so the pen and the marker keep
+ * their real width however close the camera is, the way a close-up would be
+ * redrawn by hand rather than enlarged.
+ */
+export function camera({ cx = 960, cy = 540, zoom = 1, width = 1920, height = 1080 } = {}) {
+  const px = (x) => width / 2 + (x - cx) * zoom;
+  const py = (y) => height / 2 + (y - cy) * zoom;
+  const PAIR = /(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/g;
+  return {
+    zoom,
+    width,
+    height,
+    x: px,
+    y: py,
+    len: (n) => n * zoom,
+    T: (d) => d.replace(PAIR, (_, x, y) => `${r1(px(parseFloat(x)))} ${r1(py(parseFloat(y)))}`),
+  };
+}
+
 /** Build one drawing "kit". */
-export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', lineWidth = 2.1 } = {}) {
+export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', lineWidth = 2.1, frame = null } = {}) {
   const rand = rng(seed * 7919 + 13);
   const id = (name) => `${prefix}-${name}`;
   const slants = [38, 52, 28, 46, 60, 34];
   let count = 0;
   const light = [0.45, 0.89]; // lines get heavier where the edge faces down and to the right
 
-  const bounds = (paths, pad) => {
+  const box = (paths) => {
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -209,8 +294,20 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
         if (y > y1) y1 = y;
       }
     }
-    return `<rect x="${r1(x0 - pad)}" y="${r1(y0 - pad)}" width="${r1(x1 - x0 + pad * 2)}" height="${r1(y1 - y0 + pad * 2)}" fill="none"/>`;
+    return { x0, y0, x1, y1 };
   };
+  const bounds = (paths, pad) => {
+    const b = box(paths);
+    return `<rect x="${r1(b.x0 - pad)}" y="${r1(b.y0 - pad)}" width="${r1(b.x1 - b.x0 + pad * 2)}" height="${r1(b.y1 - b.y0 + pad * 2)}" fill="none"/>`;
+  };
+  // with a `frame`, anything that falls completely outside the picture is skipped
+  const hidden = (d) => {
+    if (!frame) return false;
+    const b = box([d]);
+    const m = 30;
+    return b.x1 < -m || b.y1 < -m || b.x0 > frame.width + m || b.y0 > frame.height + m;
+  };
+  let clips = 0;
   // fills are filtered inside a turned copy of the page, so the marker streaks slant
   const washed = (filter, d, body) => {
     const angle = slants[count++ % slants.length];
@@ -242,6 +339,13 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
     <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="${seed}" result="w"/>
     <feDisplacementMap in="both" in2="w" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
   </filter>
+  <filter id="${id('crayon')}" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="${seed + 9}" result="g"/>
+    <feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  6 0 0 0 -2.35" result="holes"/>
+    <feComposite in="SourceGraphic" in2="holes" operator="in" result="tex"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="${seed + 23}" result="w"/>
+    <feDisplacementMap in="tex" in2="w" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
 </defs>`;
     },
 
@@ -252,10 +356,115 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
      *   tint     how pale the underpaint is (0 = same colour, 1 = paper)
      */
     fill(d, color, { under = true, overlay = '', tint = 0.32, opacity = 1 } = {}) {
+      if (hidden(d)) return '';
       let s = '';
       if (under) s += `<g filter="url(#${id('under')})">${bounds([d], 14)}<path d="${d}" fill="${mix(color, paper, tint)}"/></g>`;
       s += washed('wash', d, `<g opacity="${opacity}"><path d="${d}" fill="${color}"/>${overlay}</g>`);
       return s;
+    },
+
+    /**
+     * Broad marker strokes laid side by side across a shape. Where two strokes
+     * overlap the colour is deeper; where they miss, the pale first coat shows.
+     *   angle  direction of the strokes, in degrees
+     *   band   width of the marker tip
+     *   loose  how often a stroke misses its neighbour (0 to 1)
+     *   deepen how much richer the colour gets where the coats build up
+     */
+    marker(d, color, { angle = 82, band = 46, opacity = 0.8, under = true, tint = 0.3, loose = 0.12, overlay = '', deepen = 0.3 } = {}) {
+      if (hidden(d)) return '';
+      const b = box([d]);
+      const cx = (b.x0 + b.x1) / 2;
+      const cy = (b.y0 + b.y1) / 2;
+      const R = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2 + 12;
+      const a = (angle * Math.PI) / 180;
+      const ux = Math.cos(a);
+      const uy = Math.sin(a);
+      const P = (along, across) => `${r1(cx + ux * along - uy * across)} ${r1(cy + uy * along + ux * across)}`;
+      let bands = '';
+      let off = -R;
+      while (off < R) {
+        const w = band * (0.8 + rand() * 0.45);
+        const n = 5;
+        const left = [];
+        const right = [];
+        for (let i = 0; i <= n; i++) {
+          const t = -R + (2 * R * i) / n;
+          left.push(P(t, off + (rand() - 0.5) * band * 0.08));
+          right.push(P(t, off + w + (rand() - 0.5) * band * 0.08));
+        }
+        bands += `<path d="M ${left.join(' L ')} L ${right.reverse().join(' L ')} Z" opacity="${(opacity * (0.86 + rand() * 0.2)).toFixed(2)}"/>`;
+        off += w + band * (rand() < loose ? 0.03 + rand() * 0.05 : -(0.05 + rand() * 0.13));
+      }
+      const clip = id(`clip${clips++}`);
+      return (
+        `<clipPath id="${clip}"><path d="${d}"/></clipPath>` +
+        `<g filter="url(#${id('under')})">${bounds([d], 14)}` +
+        (under ? `<path d="${d}" fill="${mix(color, paper, tint)}"/>` : '') +
+        `<g clip-path="url(#${clip})"><g fill="${mix(color, multiply(color, color), deepen)}">${bands}</g>${overlay}</g></g>`
+      );
+    },
+
+    /** Parallel pen strokes inside a shape, for shadows. */
+    hatch(d, { angle = 40, gap = 7, w = 1.1, color = ink, opacity = 1, taper = 'both', inset = 2 } = {}) {
+      if (hidden(d)) return '';
+      const shapes = hatchLines(d, { angle, gap, rand, inset })
+        .map(([p, q]) => strokeShape(linePts(p, q, (rand() - 0.5) * 1.6), { w: w * (0.75 + rand() * 0.5), taper, rand, wander: 0.35 }))
+        .join(' ');
+      return shapes ? `<path d="${shapes}" fill="${color}"${opacity < 1 ? ` opacity="${opacity}"` : ''}/>` : '';
+    },
+
+    /** Waxy crayon scribbled across a shape, with the paper grain showing through. */
+    crayon(d, color, { angle = 40, gap = 5, w = 3.4, opacity = 0.8 } = {}) {
+      if (hidden(d)) return '';
+      const lines = hatchLines(d, { angle, gap, rand, inset: 1.5 })
+        .map(([p, q]) => `M ${r1(p[0])} ${r1(p[1])} L ${r1(q[0])} ${r1(q[1])}`)
+        .join(' ');
+      if (!lines) return '';
+      return `<g filter="url(#${id('crayon')})" opacity="${opacity}">${bounds([d], 14)}<path d="${lines}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/></g>`;
+    },
+
+    /** Hand-dabbed polka dots across a shape: a loose staggered grid, no two dots the same. */
+    dots(d, color, { size = 22, r = 3.2, opacity = 1, waxy = false } = {}) {
+      if (hidden(d)) return '';
+      const b = box([d]);
+      let s = '';
+      let row = 0;
+      for (let y = b.y0 - size; y < b.y1 + size; y += size / 2, row++) {
+        for (let x = b.x0 - size + (row % 2 ? size / 2 : 0); x < b.x1 + size; x += size) {
+          const rx = r * (0.82 + rand() * 0.36);
+          const ry = rx * (0.8 + rand() * 0.4);
+          s += `<ellipse cx="${r1(x + (rand() - 0.5) * size * 0.2)}" cy="${r1(y + (rand() - 0.5) * size * 0.2)}" rx="${r1(rx)}" ry="${r1(ry)}"/>`;
+        }
+      }
+      const clip = id(`clip${clips++}`);
+      const body = waxy ? `<g filter="url(#${id('crayon')})">${bounds([d], 14)}${s}</g>` : s;
+      return `<clipPath id="${clip}"><path d="${d}"/></clipPath><g clip-path="url(#${clip})" fill="${color}"${opacity < 1 ? ` opacity="${opacity}"` : ''}>${body}</g>`;
+    },
+
+    /** A broken line of short pen dashes along a path (stitching, dotted borders). */
+    dashed(d, { w = 1.4, on = 9, off = 7, color = ink, opacity = 1 } = {}) {
+      if (hidden(d)) return '';
+      const out = [];
+      for (const sub of flatten(d, 2)) {
+        let run = [];
+        let left = on * (0.6 + rand() * 0.8);
+        let drawing = true;
+        for (let i = 1; i < sub.pts.length; i++) {
+          const a = sub.pts[i - 1];
+          const b = sub.pts[i];
+          if (drawing) run.push(run.length ? b : a, ...(run.length ? [] : [b]));
+          left -= Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (left <= 0) {
+            if (drawing && run.length > 1) out.push(strokeShape(run, { w: w * (0.8 + rand() * 0.4), taper: 'soft', rand, wander: 0.3 }));
+            run = [];
+            drawing = !drawing;
+            left = (drawing ? on : off) * (0.6 + rand() * 0.8);
+          }
+        }
+        if (drawing && run.length > 1) out.push(strokeShape(run, { w, taper: 'soft', rand, wander: 0.3 }));
+      }
+      return out.length ? `<path d="${out.join(' ')}" fill="${color}"${opacity < 1 ? ` opacity="${opacity}"` : ''}/>` : '';
     },
 
     /** A flat patch with no texture (eyes, small highlights). */
@@ -265,14 +474,28 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
 
     /** One pen stroke along a path. taper: both | end | start | soft | none */
     line(d, { w = lineWidth, taper = 'both', color = ink, wander = 0.5, opacity = 1 } = {}) {
+      if (hidden(d)) return '';
       const shapes = flatten(d)
         .map((sub) => strokeShape(sub.pts, { w, taper, rand, wander }))
         .join(' ');
       return `<path d="${shapes}" fill="${color}"${opacity < 1 ? ` opacity="${opacity}"` : ''}/>`;
     },
 
-    /** The edge of a shape, drawn as several strokes with a lift of the pen at each corner. */
-    outline(d, { w = lineWidth, color = ink, maxLen = 150 } = {}) {
+    /**
+     * The edge of a shape, drawn as several strokes with a lift of the pen at each corner.
+     *   over  how far each stroke runs past its corner, the way quick ruled lines cross
+     */
+    outline(d, { w = lineWidth, color = ink, maxLen = 150, wander = 0.45, over = 0 } = {}) {
+      if (hidden(d)) return '';
+      const stretch = (run) => {
+        if (!over || run.length < 4) return run;
+        const ext = (a, b) => {
+          const len = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+          const by = over * (0.4 + rand() * 0.9);
+          return [a[0] + ((a[0] - b[0]) / len) * by, a[1] + ((a[1] - b[1]) / len) * by];
+        };
+        return [ext(run[0], run[2]), ...run, ext(run[run.length - 1], run[run.length - 3])];
+      };
       const out = [];
       for (const sub of flatten(d)) {
         const pts = sub.pts;
@@ -285,7 +508,7 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
           return 0.82 + 0.5 * Math.max(0, facing);
         };
         for (const run of splitRuns(pts, sub.closed, rand, maxLen)) {
-          out.push(strokeShape(run, { w: w * (0.85 + rand() * 0.35), taper: 'soft', rand, wander: 0.45, weight: sub.closed ? weight : undefined }));
+          out.push(strokeShape(stretch(run), { w: w * (0.85 + rand() * 0.35), taper: 'soft', rand, wander, weight: sub.closed ? weight : undefined }));
         }
       }
       return `<path d="${out.join(' ')}" fill="${color}"/>`;
@@ -293,8 +516,8 @@ export function makeInk({ prefix, seed = 1, paper = '#fbf5e6', ink = '#1f1613', 
 
     /** Fill plus outline. `lineD` lets the outline follow a different (for example open) path. */
     shape(d, color, opts = {}) {
-      const { line = true, lineD = d, lw = lineWidth } = opts;
-      return art.fill(d, color, opts) + (line ? art.outline(lineD, { w: lw }) : '');
+      const { line = true, lineD = d, lw = lineWidth, over = 0, marker = false } = opts;
+      return (marker ? art.marker(d, color, opts) : art.fill(d, color, opts)) + (line ? art.outline(lineD, { w: lw, over }) : '');
     },
   };
   return art;

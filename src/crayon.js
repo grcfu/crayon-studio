@@ -41,6 +41,13 @@ export function mix(a, b, t) {
   return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
+/** Colour `a` laid over colour `b` the way two coats of marker build up. */
+export function multiply(a, b) {
+  const A = hexToRgb(a);
+  const B = hexToRgb(b);
+  return '#' + A.map((v, i) => Math.round((v * B[i]) / 255).toString(16).padStart(2, '0')).join('');
+}
+
 const PAIR = /(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/g;
 
 /** Run every "x y" pair of a path through fn(x, y) -> [x, y]. Absolute M/L/C/Q/Z paths only. */
