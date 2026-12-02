@@ -1,0 +1,13 @@
+{
+  "name": "crayon-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hand-drawn ink and marker intro, banner and end screen for the grace fu YouTube channel.",
+  "scripts": {
+    "start": "node tools/still.mjs",
+    "intro": "node tools/frames.mjs",
+    "still": "node tools/render.mjs",
+    "sheet": "node tools/character-sheet.mjs"
+  }
+}

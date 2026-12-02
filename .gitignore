@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+sheets/scene.svg
+sheets/scene.png
