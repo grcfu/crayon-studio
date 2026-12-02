@@ -10,7 +10,7 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | --- | --- |
 | `src/ink.js` | The ink-and-marker look: pen strokes that swell and taper, outlines made of separate strokes, marker strokes that deepen where they overlap, hatched shadows, crayon scribble, and a camera that redraws close-ups instead of enlarging them. |
 | `src/crayon.js` | Shared helpers (palette, colour mixing, shapes, dot and stripe patterns) and an earlier crayon look. |
-| `src/character.js` | Grace in three looks: `before` (pajamas, both hands lifting one last roller), `ready` (roller out, hands on hips) and `after` (polka-dot dress, blowout finished, boba). |
+| `src/character.js` | Grace in three looks: `before` (pajamas, lifting the last roller, in three stages as it comes out), `ready` (roller out, hands on hips, with an optional springy curl) and `after` (polka-dot dress, blowout finished, boba). |
 | `src/loose.js` | A softer hand for the same drawings: thin, pale, wobbly lines that overshoot their corners, with flat colour that lands a little off them. |
 | `src/stage.js` | A small perspective camera, so the room can be seen from an angle. The room is measured in centimetres. |
 | `src/set.js` | The room drawn with that softer hand: cream, butter, honey and warm wood, and no navy anywhere. |
@@ -26,8 +26,7 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | `tools/render.mjs` | Renders a still of the first version. |
 | `fonts/DMSans-Bold.ttf` | The one font, for CapCut and anywhere else. |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
-| `sheets/intro.mp4` | The intro, opening 1 (open close on her, pull back): 46 cuts, 8.9 seconds, 1080p. |
-| `sheets/intro-opening-2.mp4` | The same intro, opening 2 (the drawing draws itself): 50 cuts, 10.0 seconds. |
+| `sheets/intro.mp4` | The intro: 46 cuts, 8.9 seconds, 1080p. |
 | `sheets/room-v2-dress.jpg`, `room-v2-pajamas.jpg` | The current version, both looks. |
 | `sheets/room-before.jpg`, `room-after.jpg`, `room-closeup.jpg` | The first version, for comparison. |
 | `sheets/character.png`, `character-closeup.png` | Grace on her own. |
@@ -39,7 +38,6 @@ npm start                                  # the current still
 npm run sheet                              # the character sheet
 
 npm run intro                              # the whole intro, as sheets/intro.mp4
-OPENING=2 npm run intro                    # the other opening
 EPISODE='baking all day' npm run intro     # same, with another title
 
 SET='look=before|episode=baking all day' npm start   # pajamas, another title
