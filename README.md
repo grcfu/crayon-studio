@@ -2,7 +2,7 @@
 
 Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon character, a channel banner, an intro and an end screen. Everything is drawn in code as SVG, so it stays sharp at any size and every colour can be changed.
 
-![the window desk, with Grace getting ready](sheets/room-before.jpg)
+![the window desk, seen from an angle](sheets/room-v2-dress.jpg)
 
 ## What's here so far
 
@@ -11,41 +11,54 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | `src/ink.js` | The ink-and-marker look: pen strokes that swell and taper, outlines made of separate strokes, marker strokes that deepen where they overlap, hatched shadows, crayon scribble, and a camera that redraws close-ups instead of enlarging them. |
 | `src/crayon.js` | Shared helpers (palette, colour mixing, shapes, dot and stripe patterns) and an earlier crayon look. |
 | `src/character.js` | Grace in two looks: `before` (pajamas, both hands lifting one last roller) and `after` (polka-dot dress, blowout finished, boba). |
-| `src/room.js` | The window desk: wall, window and curtains, desk, floor, rug, shelf with a trailing plant. |
+| `src/loose.js` | A softer hand for the same drawings: thin, pale, wobbly lines that overshoot their corners, with flat colour that lands a little off them. |
+| `src/stage.js` | A small perspective camera, so the room can be seen from an angle. The room is measured in centimetres. |
+| `src/set.js` | The room drawn with that softer hand: cream, butter, honey and warm wood, and no navy anywhere. |
+| `src/still.js` | Puts a finished still together, and types the episode title across the top. |
+| `src/type.js` | DM Sans measured, so text can be laid out without a browser. |
+| `src/room.js` | The first, straight-on version of the room (kept for comparison). |
 | `src/props.js` | Grace's things, each drawn around its own origin so it can be moved, resized or switched off. No brands or logos. |
 | `src/scene.js` | Puts one still together: paper, room, props and Grace. |
-| `tools/render.mjs` | Renders a still to `sheets/`. |
+| `tools/still.mjs` | Renders a still of the current version. |
+| `tools/render.mjs` | Renders a still of the first version. |
+| `fonts/DMSans-Bold.ttf` | The one font, for CapCut and anywhere else. |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
-| `sheets/room-before.jpg`, `room-after.jpg`, `room-closeup.jpg` | The room with both looks, and the desk close up. |
+| `sheets/room-v2-dress.jpg`, `room-v2-pajamas.jpg` | The current version, both looks. |
+| `sheets/room-before.jpg`, `room-after.jpg`, `room-closeup.jpg` | The first version, for comparison. |
 | `sheets/character.png`, `character-closeup.png` | Grace on her own. |
 
 ## Run it
 
 ```bash
-npm run still      # the room, as sheets/scene.png
-npm run sheet      # the character sheet
+npm start                                  # the current still
+npm run sheet                              # the character sheet
 
-# a close-up of the desk, with the dress look
-VIEW=1000,360,2.3 SET=look=after npm run still
+SET='look=before|episode=baking all day' npm start   # pajamas, another title
+SET='hand=ink' npm start                             # Grace drawn with the firm pen
+GRACE=224,118 VIEW=27,3,1550 npm start               # move her, or the camera
 ```
 
-`VIEW` is where the camera looks: centre x, centre y, zoom. The SVG is always written. The PNG is written too when [Playwright](https://playwright.dev) is installed.
+The SVG is always written. The PNG is written too when [Playwright](https://playwright.dev) is installed.
 
 ## Palette
 
 | Colour | Hex |
 | --- | --- |
-| navy | `#1f2b4d` |
-| soft blue | `#a9c6e8` |
-| butter yellow | `#f6e29a` |
-| brown (outlines) | `#6a4630` |
+| navy (the dress, and nothing else) | `#1f2b4d` |
+| butter yellow | `#f7e6ae` |
+| honey | `#e6c47c` |
+| warm wood | `#c79a6d` |
+| pencil (every line in the room) | `#b09277` |
 | cream (paper) | `#fbf5e6` |
+
+The room is deliberately quiet: the only saturated thing in the picture is Grace.
 
 ## Plan
 
 1. Character (done)
 2. Room and props (done)
-3. Intro: the six beats as cuts between still drawings
-4. Intro page: a little editor where props, outfits and text can be swapped, with sound, then exported as a video
-5. Channel banner
-6. End screen
+3. Title typed across the top (done)
+4. Intro: the six beats as cuts between still drawings
+5. Intro page: a little editor where props, outfits and text can be swapped, with sound, then exported as a video
+6. Channel banner
+7. End screen
