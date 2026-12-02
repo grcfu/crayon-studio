@@ -5,7 +5,7 @@
 
 import { PALETTE, mix, circle, roundRect, warpPath } from './crayon.js';
 import { makeInk } from './ink.js';
-import { textAt } from './type.js';
+import { textAt, textWidth } from './type.js';
 import { rect, ROOM_COLORS } from './room.js';
 
 export const PROP_COLORS = {
@@ -37,7 +37,7 @@ export const PROPS = {
 /** How each thing is drawn, around its own origin. */
 export const DRAW = {
   // ------------------------------------------------------------------ laptop
-  laptop({ art, P, C, S, pt, name = 'itsgracefu', subscribed = false, cursor = null, squish = 0 }) {
+  laptop({ art, P, C, S, pt, name = 'itsgracefu', subscribed = false, cursor = null, squish = 0, caret = false }) {
     const out = [];
     const pen = (d, o) => art.line(P(d), o);
     out.push(art.marker(P('M -132 2 L 150 2 L 162 11 L -124 11 Z'), C.woodDark, { under: false, opacity: 0.4, angle: 2, band: 8 }));
@@ -54,12 +54,16 @@ export const DRAW = {
     // the channel name, and the subscribe button under it
     if (pt) {
       out.push(textAt(pt, 0, -106, 19, name, { fill: C.screenText || C.woodDark }));
-      const bw = subscribed ? 62 : 54;
+      if (caret || (name === '' && caret !== false)) {
+        const half = textWidth(name, 19) / 2;
+        out.push(art.flat(P(rect(half + 2, -121, 2.4, 17)), C.screenText || C.woodDark));
+      }
+      const bw = subscribed ? 76 : 54;
       const btn = roundRect(0, -86, bw * (1 - squish * 0.1), 17 * (1 - squish * 0.3), 8);
       out.push(art.fill(P(btn), subscribed ? C.paint : C.butterBtn || C.butter, { tint: 0.12 }), art.outline(P(btn), { w: 1.3 }));
-      out.push(textAt(pt, subscribed ? 5 : 0, -82, 9.5, subscribed ? 'subscribed' : 'subscribe', { fill: C.screenText || C.woodDark }));
+      out.push(textAt(pt, subscribed ? 7 : 0, -82, 9.5, subscribed ? 'subscribed' : 'subscribe', { fill: C.screenText || C.woodDark }));
       if (subscribed) {
-        const heart = 'M -19 -82 C -25 -87 -24 -93 -20 -93 C -18.5 -93 -18 -91.5 -18 -90.5 C -18 -91.5 -17.5 -93 -16 -93 C -12 -93 -11 -87 -17 -82 Z';
+        const heart = 'M -26 -82 C -32 -87 -31 -93 -27 -93 C -25.5 -93 -25 -91.5 -25 -90.5 C -25 -91.5 -24.5 -93 -23 -93 C -19 -93 -18 -87 -24 -82 Z';
         out.push(art.fill(P(heart), C.rose, { tint: 0.15 }), art.outline(P(heart), { w: 1 }));
       }
     }
