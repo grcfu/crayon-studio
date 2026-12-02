@@ -11,6 +11,7 @@ import { makeLoose } from './loose.js';
 import { set, SET, SET_COLORS } from './set.js';
 import { DRAW, PROP_COLORS } from './props.js';
 import { character, BOARD } from './character.js';
+import { hand as drawHand, inHand, hangingDress, smallDress } from './hand.js';
 import { FONT, fitText, escapeXml, textWidth } from './type.js';
 
 export const FRAME = { width: 1920, height: 1080 };
@@ -64,6 +65,9 @@ function propColors(C) {
     tabBar: mix(C.honey, C.butter, 0.5),
     screenText: mix(C.woodDark, '#2f1f14', 0.4),
     butterBtn: C.honey,
+    honey: C.honey,
+    dressNavy: '#1f2b4d',
+    pickRing: C.woodDark,
     leaf: C.leaf,
     leafDark: mix(C.leaf, C.woodDeep, 0.3),
     glass: C.glow,
@@ -117,6 +121,7 @@ export function title(text, { typed, prefix = 't', colors = SET_COLORS, color } 
  *   show    which things are out, for example { boba: false }
  *   episode the title across the top; typed limits how much of it has arrived
  *   hand    'loose' draws Grace with the same sketchy hand as the room, 'ink' with the firmer pen
+ *   reach   her hand coming into the frame: { pose, at, size, angle, holding }
  */
 export function still({
   look = 'after',
@@ -132,6 +137,7 @@ export function still({
   colors = {},
   titleColor = null,
   screen = {},
+  reach = null,
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
   const PC = propColors(C);
@@ -144,6 +150,7 @@ export function still({
   const out = look === 'after' ? { ...show, boba: false } : show;
   const behind = [];
   const infront = [];
+  let laptopPoint = null;
   Object.keys(PLACE).forEach((name, i) => {
     if (out[name] === false) return;
     const spot = PLACE[name];
@@ -156,6 +163,7 @@ export function still({
       return plane(`M ${a} ${b}`).match(/-?\d+(\.\d+)?/g).map(Number);
     };
     const S = spot.cm * cam.scale(spot.X, spot.Y, spot.Z);
+    if (name === 'laptop') laptopPoint = pt;
     const drawn = [art.defs(), ...DRAW[name]({ art, P, pt, C: PC, S, text: '', ...(name === 'laptop' ? screen : {}) })].join('\n');
     (spot.Z > grace.Z ? infront : behind).push(drawn);
   });
@@ -166,7 +174,7 @@ export function still({
     const feet = cam.project(grace.X, 0, grace.Z);
     const head = cam.project(grace.X, 165, grace.Z);
     const k = Math.hypot(head[0] - feet[0], head[1] - feet[1]) / (SOLES - CROWN);
-    const dressed = look === 'before' ? { pajama: mix(C.honey, C.butter, 0.5), pajamaTrim: C.woodDeep, roller: C.woodDeep } : {};
+    const dressed = look === 'after' ? {} : { pajama: mix(C.honey, C.butter, 0.5), pajamaTrim: C.woodDeep, roller: C.woodDeep };
     const fig = character({
       look,
       seed: seed + 3,
@@ -189,6 +197,23 @@ export function still({
     );
   }
   parts.push(infront.join('\n'));
+
+  // ---- her hand, reaching into the frame
+  if (reach) {
+    const { pose = 'pinch', at = 'card', size = 900, angle = -18, holding = null, seed: hs = 7 } = reach;
+    // 'card' is the navy outfit on the laptop screen
+    const spot = at === 'card' && laptopPoint ? laptopPoint(-12, -68) : Array.isArray(at) ? at : [1500, 560];
+    const art = makeLoose({ prefix: `${prefix}-hand`, seed: hs, paper: C.paper, ink: '#4a3328', lineWidth: 2.4, frame: FRAME, slip: 2, wobble: 1.4 });
+    const P = inHand({ at: spot, size, angle });
+    const flat = inHand({ at: spot, size, angle: 0 });
+    const held =
+      holding === 'dress'
+        ? hangingDress({ art, P: flat, wood: C.wood })
+        : holding === 'card'
+          ? smallDress({ art, P: flat })
+          : '';
+    parts.push(art.defs(), drawHand({ art, at: spot, size, angle, pose, held }));
+  }
   parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor }));
   parts.push(page.over);
 
