@@ -9,7 +9,7 @@
 // `hand()` places it in the frame, so the pen keeps its real weight however
 // big the hand is drawn.
 
-import { mix, circle, warpPath } from './crayon.js';
+import { mix, circle, warpPath, pattern as weave } from './crayon.js';
 
 const SKIN = '#f0c7a3';
 const SHADE = '#d9a07c';
@@ -110,7 +110,7 @@ export function inHand({ at = [0, 0], size = 300, angle = 0 }) {
  * A dress on a hanger, hanging from the pinch, in the hand's own units.
  * `P` places a path in the frame (use `inHand`).
  */
-export function hangingDress({ art, P, dress = '#1f2b4d', dots = '#fbf5e6', wood = '#c79a6d' }) {
+export function hangingDress({ art, P, dress = '#1f2b4d', dots = '#fbf5e6', wood = '#c79a6d', pattern = 'dots', prefix = 'hd' }) {
   const out = [];
   // the hook, held between finger and thumb
   out.push(art.line(P('M 2 2 C 10 6 12 16 6 22 C 2 26 -2 28 -2 34'), { w: 3.2, color: wood, taper: 'none' }));
@@ -123,7 +123,11 @@ export function hangingDress({ art, P, dress = '#1f2b4d', dots = '#fbf5e6', wood
     'C 68 266 56 214 46 168 C 44 152 40 136 41 120 C 42 104 46 88 50 72 ' +
     'C 32 64 -28 64 -46 72 Z';
   out.push(art.fill(P(body), dress));
-  out.push(art.dots(P(body), dots, { size: 26, r: 3.6 }));
+  if (pattern === 'dots') out.push(art.dots(P(body), dots, { size: 26, r: 3.6 }));
+  else if (pattern !== 'plain') {
+    const pat = weave(`${prefix}-weave`, pattern, dots, { size: pattern === 'gingham' ? 24 : 32, weight: 4.2 });
+    out.push(pat.def, `<path d="${P(body)}" fill="url(#${prefix}-weave)"/>`);
+  }
   out.push(art.outline(P(body), { w: 2, maxLen: 150 }));
   // the straps, and a fold or two
   out.push(art.line(P('M -44 72 L -24 46'), { w: 3.4, color: dress, taper: 'none' }));
@@ -135,15 +139,21 @@ export function hangingDress({ art, P, dress = '#1f2b4d', dots = '#fbf5e6', wood
 }
 
 /** The little navy dress, just lifted off the screen, pinched between the fingers. */
-export function smallDress({ art, P, dress = '#1f2b4d', dots = '#fbf5e6' }) {
+export function smallDress({ art, P, dress = '#1f2b4d', dots = '#fbf5e6', pattern = 'dots', prefix = 'sd' }) {
   const body =
     'M -17 10 C -15 20 -13 30 -13 40 C -13 50 -15 60 -17 70 L -24 112 L 24 112 L 17 70 ' +
     'C 15 60 13 50 13 40 C 13 30 15 20 17 10 C 8 6 -8 6 -17 10 Z';
+  let fillPattern = '';
+  if (pattern === 'dots') fillPattern = art.dots(P(body), dots, { size: 14, r: 2 });
+  else if (pattern !== 'plain') {
+    const pat = weave(`${prefix}-weave2`, pattern, dots, { size: pattern === 'gingham' ? 12 : 16, weight: 2.1 });
+    fillPattern = pat.def + `<path d="${P(body)}" fill="url(#${prefix}-weave2)"/>`;
+  }
   return [
     art.line(P('M -8 2 L -15 12'), { w: 2.2, color: dress, taper: 'none' }),
     art.line(P('M 8 2 L 15 12'), { w: 2.2, color: dress, taper: 'none' }),
     art.fill(P(body), dress),
-    art.dots(P(body), dots, { size: 14, r: 2 }),
+    fillPattern,
     art.outline(P(body), { w: 1.6 }),
   ].join('\n');
 }

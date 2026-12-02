@@ -36,7 +36,7 @@ export const PLACE = {
 };
 
 /** The room's colours, carried onto Grace's things so the picture stays one family. */
-function propColors(C) {
+function propColors(C, dressColor) {
   return {
     ...PROP_COLORS,
     cream: C.paper,
@@ -66,7 +66,7 @@ function propColors(C) {
     screenText: mix(C.woodDark, '#2f1f14', 0.4),
     butterBtn: C.honey,
     honey: C.honey,
-    dressNavy: '#1f2b4d',
+    dressNavy: dressColor || '#1f2b4d',
     pickRing: C.woodDark,
     leaf: C.leaf,
     leafDark: mix(C.leaf, C.woodDeep, 0.3),
@@ -153,7 +153,10 @@ ${page.under}
 ${page.over}
 </svg>`;
   }
-  const PC = propColors(C);
+  // whatever the dress is wearing, the outfit card and the held dress wear too
+  const dressColor = (graceColors && graceColors.dress) || '#1f2b4d';
+  const markColor = (graceColors && graceColors.markings) || '#fbf5e6';
+  const PC = propColors(C, dressColor);
   const world = set({ seed, prefix: `${prefix}-set`, view: { ...VIEW, ...view }, colors, frame: FRAME, fills: !draft.set });
   const cam = world.cam;
   const page = paper(prefix, C);
@@ -210,7 +213,7 @@ ${page.over}
       colors: {
         navy: C.woodDeep,
         gold: C.honey,
-        ...(hand === 'loose' ? { hair: '#4a342a', hairDark: '#2e1f18', hairLight: '#8d6c4e' } : {}),
+        ...(hand === 'loose' ? { hair: '#261c15', hairDark: '#120c08', hairLight: '#5d4430' } : {}),
         ...dressed,
         ...(graceColors || {}),
       },
@@ -235,9 +238,9 @@ ${page.over}
     const flat = inHand({ at: spot, size, angle: 0 });
     const held =
       holding === 'dress'
-        ? hangingDress({ art, P: flat, wood: C.wood })
+        ? hangingDress({ art, P: flat, wood: C.wood, dress: dressColor, dots: markColor, pattern, prefix: `${prefix}-held` })
         : holding === 'card'
-          ? smallDress({ art, P: flat })
+          ? smallDress({ art, P: flat, dress: dressColor, dots: markColor, pattern, prefix: `${prefix}-held` })
           : '';
     parts.push(art.defs(), drawHand({ art, at: spot, size, angle, pose, held }));
   }
