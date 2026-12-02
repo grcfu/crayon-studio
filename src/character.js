@@ -3,6 +3,8 @@
 //
 //   look: 'before' = pajamas, both hands lifting one last roller above her hair
 //         'ready'  = pajamas, roller out, blowout finished, hands on hips
+//   stage: for 'before', how far the roller has been pulled out (0, 1 or 2)
+//   curl:  for 'ready', one wave still curled from the roller
 //         'after'  = navy polka-dot dress, blowout finished, boba in hand
 //
 // Everything is plain path data, so any colour can be swapped (see `colors`)
@@ -21,7 +23,7 @@ const open = (d) => d.replace(/\s*Z\s*$/, '');
 // everything below the hips is drawn a little shorter than first sketched
 const LEGS = (d) => warpPath(d, (x, y) => [x, y > 430 ? 430 + (y - 430) * 0.88 : y]);
 
-export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt, kit = makeInk, kitOptions = {} } = {}) {
+export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt, stage = 0, curl = false, kit = makeInk, kitOptions = {} } = {}) {
   const C = {
     ...PALETTE,
     skin: '#f0c7a3',
@@ -290,13 +292,34 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
       front.push(art.shape(`${f} Z`, C.skin, { lineD: f, lw: 1.7 }));
     }
   } else if (look === 'before') {
-    // ---------- one last roller, lifted just above her hair ----------
-    // a section of hair is pulled up towards it
-    front.push(art.fill('M 176 30 C 184 16 190 6 192 -4 L 210 -4 C 212 6 216 16 224 30 Z', C.hair, { tint: 0.22 }));
-    front.push(strands([182, 28, 188, 16, 192, 6, 194, -2], 4, { spread: 4 }), strands([218, 28, 212, 16, 208, 6, 206, -2], 4, { spread: 4 }));
-    front.push(strands([200, 30, 200, 18, 200, 8, 200, -2], 2, { spread: 3, w: [2, 3.5], color: C.hairLight, opacity: 0.85 }));
+    // ---------- the last roller, being pulled up out of her hair ----------
+    // stage 0 it is still wound in; 1 it has started to come away; 2 it is clear
+    const lift = [0, 24, 50][stage] || 0;
+    const deg = [-3, 5, 15][stage] || -3;
+    const [cx, cy] = [200 + lift * 0.12, -16 - lift];
 
-    const [cx, cy, deg] = [200, -16, -3];
+    // the section of hair pulled up towards it, stretching as the roller rises
+    // at the last stage the hair has slipped off, so it stops short of the roller
+    const colTop = [-4, -28, -32][stage] || -4;
+    const wave = stage === 2 ? 13 : stage === 1 ? 5 : 0;
+    front.push(
+      art.fill(
+        `M 178 30 C ${186 + wave} ${18 + colTop * 0.3} ${190 - wave} ${8 + colTop * 0.55} ${193 + wave * 0.5} ${colTop} ` +
+          `C ${200 + wave} ${colTop - 7} ${206 + wave} ${colTop - 7} ${209 + wave * 0.5} ${colTop} ` +
+          `C ${212 + wave} ${8 + colTop * 0.55} ${216 - wave} ${18 + colTop * 0.3} 222 30 Z`,
+        C.hair,
+        { tint: 0.22 },
+      ),
+    );
+    front.push(strands([182, 28, 188 + wave, 18 + colTop * 0.3, 192 - wave, 8 + colTop * 0.55, 194, colTop + 3], 4, { spread: 4 }));
+    front.push(strands([218, 28, 212 + wave, 18 + colTop * 0.3, 208 - wave, 8 + colTop * 0.55, 206, colTop + 3], 4, { spread: 4 }));
+    front.push(strands([200, 30, 200 + wave, 18 + colTop * 0.3, 200 - wave, 8 + colTop * 0.55, 200, colTop + 3], 2, { spread: 3, w: [2, 3.5], color: C.hairLight, opacity: 0.85 }));
+    // once it is coming away, a loop of hair unwinds off the end
+    if (stage > 0) {
+      front.push(strands([207, colTop + 6, 232, colTop - 10, 240, cy + 22, 222, cy + 26], 4, { spread: 6, w: [2.2, 3.8], color: C.hair, taper: 'end' }));
+      front.push(strands([207, colTop + 6, 230, colTop - 8, 236, cy + 20, 220, cy + 24], 2, { spread: 5, w: [1.2, 2], color: C.hairLight, opacity: 0.8, taper: 'end' }));
+    }
+
     const a = (deg * Math.PI) / 180;
     const across = (t, half) => {
       const x1 = cx + Math.cos(a) * t + Math.sin(a) * half;
@@ -308,18 +331,37 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
     const tube = roundRect(cx, cy, 112, 30, 13, deg);
     front.push(art.shape(tube, C.roller, { tint: 0.2 }));
     for (const t of [-50, -44, -24, -18, 18, 24, 44, 50]) front.push(art.line(across(t, 10), { w: 1.1, taper: 'none', color: mix(C.roller, C.brown, 0.55) }));
-    const band = roundRect(cx, cy, 28, 36, 9, deg);
-    front.push(art.shape(band, C.hair, { tint: 0.22 }));
-    for (const t of [-8, -3, 3, 8]) front.push(art.line(across(t, 15), { w: 1.3, taper: 'both', color: art.ink }));
-    front.push(art.line(across(-1, 14), { w: 2.4, color: C.hairLight, opacity: 0.85 }));
+    // the hair still wound on it thins out as it comes away
+    if (stage < 2) {
+      const band = roundRect(cx, cy, 28 - stage * 8, 36 - stage * 8, 9, deg);
+      front.push(art.shape(band, C.hair, { tint: 0.22 }));
+      for (const t of [-8, -3, 3, 8]) front.push(art.line(across(t, 15 - stage * 4), { w: 1.3, taper: 'both', color: art.ink }));
+      front.push(art.line(across(-1, 14 - stage * 4), { w: 2.4, color: C.hairLight, opacity: 0.85 }));
+    }
+    // a couple of marks showing where it has travelled
+    if (stage > 0) {
+      for (const [dx, len] of [[-78, 26], [-62, 18]]) {
+        front.push(art.line(`M ${cx + dx} ${cy + 34} C ${cx + dx + 8} ${cy + 20} ${cx + dx + 16} ${cy + len - 6} ${cx + dx + 22} ${cy + 6}`, { w: 1.6, taper: 'both', opacity: 0.5 }));
+      }
+    }
 
-    // both arms up, a hand at each end of the roller, and a sleeve on each
+    // both arms up, a hand at each end of the roller, stretching as it rises
+    const REACH = (d) => (lift ? warpPath(d, (x, y) => [x, y < 150 ? y - (lift * (150 - y)) / 174 : y]) : d);
     const sleeve = 'M 160 210 L 139 182 L 112 201 C 126 224 144 250 158 270 Z';
     for (const m of [(d) => d, mirror]) {
-      front.push(arm(m(armRaised)));
-      front.push(art.line(m('M 172 -8 L 166 -19'), { w: 1.2, color: softInk }), art.line(m('M 177 -11 L 172 -22'), { w: 1.2, color: softInk }));
-      front.push(art.shape(m(sleeve), C.pajama, { overlay: stripes.overlay(m(sleeve)), tint: 0.3 }));
-      front.push(art.line(m('M 138 183 L 113 200'), { w: 2.4, taper: 'none', color: C.pajamaTrim }));
+      front.push(arm(REACH(m(armRaised))));
+      front.push(art.line(REACH(m(`M 172 ${-8 - lift} L 166 ${-19 - lift}`)), { w: 1.2, color: softInk }));
+      front.push(art.line(REACH(m(`M 177 ${-11 - lift} L 172 ${-22 - lift}`)), { w: 1.2, color: softInk }));
+      front.push(art.shape(REACH(m(sleeve)), C.pajama, { overlay: stripes.overlay(REACH(m(sleeve))), tint: 0.3 }));
+      front.push(art.line(REACH(m('M 138 183 L 113 200')), { w: 2.4, taper: 'none', color: C.pajamaTrim }));
+    }
+  } else if (curl) {
+    // ---------- the roller is out, but one wave is still springy ----------
+    front.push(strands([194, 26, 206, -4, 232, -6, 240, 14], 5, { spread: 6, w: [2.4, 4], color: C.hair }));
+    front.push(strands([240, 14, 246, 30, 234, 40, 220, 32], 4, { spread: 5, w: [2, 3.4], color: C.hair }));
+    front.push(strands([198, 24, 210, 0, 230, 0, 236, 16], 2, { spread: 4, w: [1.4, 2.4], color: C.hairLight, opacity: 0.85 }));
+    for (const d of ['M 256 6 C 266 12 270 22 268 32', 'M 250 -12 C 262 -10 270 -4 273 4']) {
+      front.push(art.line(d, { w: 1.6, taper: 'both', opacity: 0.5 }));
     }
   }
 
