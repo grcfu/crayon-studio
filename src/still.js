@@ -141,6 +141,8 @@ export function still({
   reach = null,
   draft = {},
   bare = false,
+  stage = 0,
+  curl = false,
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
   if (bare) {
@@ -165,7 +167,17 @@ ${page.over}
     if (out[name] === false) return;
     const spot = PLACE[name];
     const fills = !(draft.props || []).includes(name);
-    const art = makeLoose({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.paper, ink: C.pencil, lineWidth: 2, frame: FRAME, slip: 2.2, fills });
+    // a thing still in pencil is drawn a shade darker, so it reads before the colour arrives
+    const art = makeLoose({
+      prefix: `${prefix}-${name}`,
+      seed: seed + i * 17,
+      paper: C.paper,
+      ink: fills ? C.pencil : mix(C.pencil, '#51391f', 0.45),
+      lineWidth: fills ? 2 : 2.2,
+      frame: FRAME,
+      slip: 2.2,
+      fills,
+    });
     const plane = spot.on === 'sideWall' ? cam.side(spot.X) : cam.facing(spot.Z);
     const toPlane = spot.on === 'sideWall' ? (x, y) => [spot.Z + x * spot.cm, spot.Y - y * spot.cm] : (x, y) => [spot.X + x * spot.cm, spot.Y - y * spot.cm];
     const P = (d) => plane(warpPath(d, toPlane));
@@ -188,6 +200,8 @@ ${page.over}
     const dressed = look === 'after' ? {} : { pajama: mix(C.honey, C.butter, 0.5), pajamaTrim: C.woodDeep, roller: C.woodDeep };
     const fig = character({
       look,
+      stage,
+      curl,
       seed: seed + 3,
       prefix: `${prefix}-grace`,
       // her straw and her necklace follow the room; the dress keeps its navy
