@@ -28,7 +28,8 @@ Or turn on GitHub Pages for this branch and it is a website.
 | `src/loose.js` | A softer hand for the same drawings: thin, pale, wobbly lines that overshoot their corners, with flat colour that lands a little off them. |
 | `src/stage.js` | A small perspective camera, so the room can be seen from an angle. The room is measured in centimetres. |
 | `src/set.js` | The room drawn with that softer hand: cream, butter, honey and warm wood, and no navy anywhere. |
-| `src/still.js` | Puts a finished still together, and types the episode title across the top. |
+| `src/still.js` | Puts a finished still together, types the episode title across the top, and draws the end screen's taped frames and subscribe circle. |
+| `src/banner.js` | The channel banner: her name and herself inside YouTube's phone-safe middle, doodles outside it for TV screens. |
 | `src/frames.js` | The intro as a list of cuts: what each still shows and how long it is held. |
 | `src/hand.js` | Her hand coming into the frame to take the dress off the screen, and the dress on its hanger. |
 | `src/type.js` | DM Sans measured, so text can be laid out without a browser. |
@@ -77,6 +78,7 @@ The room is deliberately quiet: the only saturated thing in the picture is Grace
 
 ## Plan
 
+0. Banner and end screen (done — tabs on the editor)
 1. Character (done)
 2. Room and props (done)
 3. Title typed across the top (done)

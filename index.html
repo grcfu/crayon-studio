@@ -11,8 +11,8 @@
   <h1>crayon studio</h1>
   <nav id="tabs">
     <button class="tab on" data-tab="intro">intro</button>
-    <button class="tab" data-tab="banner" disabled title="next up">banner</button>
-    <button class="tab" data-tab="end" disabled title="next up">end screen</button>
+    <button class="tab" data-tab="banner">banner</button>
+    <button class="tab" data-tab="end">end screen</button>
   </nav>
   <span id="status"></span>
 </header>
@@ -23,19 +23,38 @@
       <canvas id="preview" width="960" height="540"></canvas>
       <div id="building"><div id="building-bar"></div><span id="building-text">warming up the pens…</span></div>
     </div>
-    <div id="transport">
+    <div id="transport" class="only-intro">
       <button id="restart" title="back to the start">&#8676;</button>
       <button id="prev" title="one cut back">&#8249;</button>
       <button id="play" title="play / pause">play</button>
       <button id="next" title="one cut on">&#8250;</button>
       <span id="clock">0.0s</span>
     </div>
-    <div id="timeline" title="click a cut to jump to it"></div>
-    <p id="cutlabel"></p>
+    <div id="timeline" class="only-intro" title="click a cut to jump to it"></div>
+    <p id="cutlabel" class="only-intro"></p>
   </section>
 
   <aside id="panel">
-    <details open>
+    <details open class="only-banner">
+      <summary>banner</summary>
+      <label>the name on it
+        <input id="bannername" type="text" maxlength="20" value="grace fu" spellcheck="false">
+      </label>
+      <label class="checkline"><input id="guide" type="checkbox" checked> show the safe-area guide</label>
+      <p class="hint">everything inside the dashed box survives youtube's phone crop; the doodles outside are for tv screens. the guide never appears in the download.</p>
+      <div class="row"><button id="banner-png" class="big">download banner png · 2560×1440</button></div>
+    </details>
+
+    <details open class="only-end">
+      <summary>end screen</summary>
+      <label>the line across the top
+        <input id="endtext" type="text" maxlength="26" value="thanks for watching" spellcheck="false">
+      </label>
+      <p class="hint">the two taped frames and the circle are where you drop youtube's own end-screen elements — a video in each frame, your channel on the circle.</p>
+      <div class="row"><button id="end-png" class="big">download end screen png · 1920×1080</button></div>
+    </details>
+
+    <details open class="only-intro-text">
       <summary>text</summary>
       <label>episode title
         <input id="episode" type="text" maxlength="26" value="a day in my life" spellcheck="false">
@@ -106,7 +125,7 @@
       <div id="props" class="checks"></div>
     </details>
 
-    <details>
+    <details class="only-intro">
       <summary>export</summary>
       <label class="checkline"><input id="withsound" type="checkbox" checked> include the sound</label>
       <label>video</label>
@@ -120,7 +139,7 @@
       <div id="exporting"><div id="exporting-bar"></div><span id="exporting-text"></span></div>
     </details>
 
-    <details open>
+    <details open class="only-intro">
       <summary>sound</summary>
       <div id="soundpanel"></div>
       <label>your own audio, underneath the effects</label>

@@ -170,3 +170,9 @@ input.hex {
   padding: 4px 7px; font-size: 12.5px; background: var(--paper); color: var(--ink);
   font-weight: 700; text-transform: lowercase;
 }
+
+/* which controls belong to which tab */
+body[data-mode='banner'] .only-intro, body[data-mode='banner'] .only-intro-text,
+body[data-mode='end'] .only-intro,
+body:not([data-mode='banner']) .only-banner,
+body:not([data-mode='end']) .only-end { display: none !important; }
