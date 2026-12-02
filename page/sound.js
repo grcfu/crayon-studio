@@ -6,7 +6,7 @@
 /** The panel's groups: which effects they own, their variants, their starting volume. */
 export const GROUPS = {
   drawing: { label: 'pencil & colour', fx: ['scribble', 'wash'], volume: 0.5 },
-  pops: { label: 'things popping in', fx: ['props'], volume: 0.9, variants: ['round', 'bubbly', 'woody'] },
+  pops: { label: 'things popping in', fx: ['props'], volume: 0.9, variants: ['pop', 'bubble', 'tap'] },
   roller: { label: 'the roller', fx: ['pull', 'pull2', 'boing', 'settle'], volume: 0.8 },
   typing: { label: 'typing', fx: ['key2'], volume: 0.7 },
   subscribe: { label: 'the subscribe click', fx: ['click', 'chime'], volume: 0.9, variants: ['ding', 'two notes', 'twinkle'] },
@@ -17,7 +17,7 @@ export const GROUPS = {
 export function defaultSound() {
   const fx = {};
   for (const [key, g] of Object.entries(GROUPS)) fx[key] = { on: true, volume: g.volume, variant: 0 };
-  return { on: true, master: 0.8, fx };
+  return { on: true, style: 'studio', master: 0.8, fx };
 }
 
 const groupOf = {};
@@ -76,8 +76,79 @@ function hiss(ctx, out, { t, freq = 2000, q = 1, sweep = 0, attack = 0.01, fall 
   src.stop(t + attack + fall + 0.05);
 }
 
-// ------------------------------------------------------------------ effects
-const EFFECTS = {
+// ------------------------------------------------- room, weight and shimmer
+
+// A little hall, made the same way as everything else: noise that dies away.
+// Sending a copy of each sound into it is what stops them sounding stuck to
+// the speaker — it is most of the difference between a beep and an effect.
+const rooms = new WeakMap();
+function room(ctx) {
+  if (!rooms.has(ctx)) {
+    const len = Math.floor(ctx.sampleRate * 1.5);
+    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.4;
+    }
+    const conv = ctx.createConvolver();
+    conv.buffer = ir;
+    const damp = ctx.createBiquadFilter();
+    damp.type = 'highpass';
+    damp.frequency.value = 420;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.85;
+    conv.connect(damp);
+    damp.connect(wet);
+    wet.connect(ctx.destination);
+    rooms.set(ctx, conv);
+  }
+  return rooms.get(ctx);
+}
+
+/** A bus that goes both straight out and into the room. */
+function place(ctx, out, amount = 0.25) {
+  const bus = ctx.createGain();
+  bus.connect(out);
+  if (amount > 0) {
+    const send = ctx.createGain();
+    send.gain.value = amount;
+    bus.connect(send);
+    send.connect(room(ctx));
+  }
+  return bus;
+}
+
+/** The low thump underneath a hit — felt more than heard. */
+function sub(ctx, out, { t, from = 150, to = 45, fall = 0.35, peak = 0.4 }) {
+  tone(ctx, out, { t, type: 'sine', from, to, bend: fall * 0.5, attack: 0.005, fall, peak });
+}
+
+/** Air moving: noise swept through a filter, up for a lift, down for a settle. */
+function whoosh(ctx, out, { t, from = 400, to = 4000, fall = 0.4, peak = 0.2, q = 0.9 }) {
+  const src = ctx.createBufferSource();
+  src.buffer = noise(ctx);
+  src.loop = true;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = q;
+  bp.frequency.setValueAtTime(from, t);
+  bp.frequency.exponentialRampToValueAtTime(to, t + fall);
+  src.connect(bp);
+  bp.connect(envelope(ctx, out, t, fall * 0.35, fall * 0.8, peak));
+  src.start(t);
+  src.stop(t + fall * 1.4);
+}
+
+/** A struck bell: the note, a bright partial, a breath of air above it. */
+function bell(ctx, out, { t, freq, fall = 0.9, peak = 0.18, pan = 0 }) {
+  tone(ctx, out, { t, type: 'sine', from: freq, fall, peak, pan });
+  tone(ctx, out, { t, type: 'sine', from: freq * 2.76, fall: fall * 0.45, peak: peak * 0.3, pan });
+  tone(ctx, out, { t, type: 'sine', from: freq * 5.4, fall: fall * 0.2, peak: peak * 0.09, pan });
+}
+
+// --------------------------------------------------- the paper kit (quiet)
+// Small, dry, close-up sounds: pencil on paper, a knock on wood.
+const PAPER = {
   scribble(ctx, out, t) {
     for (let i = 0; i < 7; i++) {
       hiss(ctx, out, { t: t + i * 0.038 + Math.random() * 0.012, freq: 1900 + Math.random() * 1600, q: 2.5, attack: 0.004, fall: 0.028, peak: 0.12 });
@@ -158,6 +229,108 @@ const EFFECTS = {
   },
 };
 
+// ------------------------------------------------- the studio kit (default)
+// Editing-app sounds: every cue has a crack at the front, a body under it and
+// a tail of room behind it. Pops drop in pitch, moves are whooshes, and the
+// reveal gets a lift, a thump and a shimmer, the way a transition does.
+const STUDIO = {
+  scribble(ctx, out, t) {
+    const bus = place(ctx, out, 0.18);
+    for (let i = 0; i < 6; i++) {
+      hiss(ctx, bus, { t: t + i * 0.04 + Math.random() * 0.01, freq: 2400 + Math.random() * 1800, q: 1.6, attack: 0.003, fall: 0.03, peak: 0.09 });
+    }
+  },
+  wash(ctx, out, t) {
+    const bus = place(ctx, out, 0.38);
+    whoosh(ctx, bus, { t, from: 2800, to: 430, fall: 0.44, peak: 0.19, q: 0.7 });
+    sub(ctx, bus, { t: t + 0.13, from: 95, to: 48, fall: 0.3, peak: 0.16 });
+  },
+  props(ctx, out, t, variant) {
+    const bus = place(ctx, out, 0.3);
+    [660, 880, 1170].forEach((f, i) => {
+      const at = t + i * 0.06;
+      if (variant === 1) {
+        // bubble: round, wet, jumping upward
+        tone(ctx, bus, { t: at, from: f * 0.5, to: f * 1.9, bend: 0.045, attack: 0.002, fall: 0.1, peak: 0.26 });
+        hiss(ctx, bus, { t: at, freq: 3600, q: 2, attack: 0.001, fall: 0.012, peak: 0.05 });
+      } else if (variant === 2) {
+        // tap: dry and close, barely any room
+        tone(ctx, bus, { t: at, type: 'triangle', from: f * 1.2, to: f * 0.8, bend: 0.02, attack: 0.001, fall: 0.05, peak: 0.26 });
+      } else {
+        // pop: a click, then the pitch falling away fast underneath it
+        hiss(ctx, bus, { t: at, freq: 5200, q: 1.1, attack: 0.0008, fall: 0.012, peak: 0.12 });
+        tone(ctx, bus, { t: at, from: f * 2, to: f * 0.55, bend: 0.05, attack: 0.002, fall: 0.12, peak: 0.3 });
+      }
+    });
+  },
+  pull(ctx, out, t) {
+    const bus = place(ctx, out, 0.28);
+    whoosh(ctx, bus, { t, from: 320, to: 2200, fall: 0.3, peak: 0.16, q: 1.3 });
+  },
+  pull2(ctx, out, t) {
+    const bus = place(ctx, out, 0.28);
+    whoosh(ctx, bus, { t, from: 520, to: 3200, fall: 0.26, peak: 0.17, q: 1.3 });
+  },
+  boing(ctx, out, t) {
+    const bus = place(ctx, out, 0.32);
+    tone(ctx, bus, { t, type: 'sine', from: 430, to: 190, bend: 0.12, attack: 0.003, fall: 0.3, peak: 0.26 });
+    tone(ctx, bus, { t: t + 0.06, type: 'sine', from: 300, to: 240, bend: 0.1, attack: 0.004, fall: 0.22, peak: 0.12 });
+  },
+  settle(ctx, out, t) {
+    const bus = place(ctx, out, 0.3);
+    sub(ctx, bus, { t, from: 150, to: 45, fall: 0.3, peak: 0.32 });
+    hiss(ctx, bus, { t, freq: 900, sweep: -500, q: 0.8, attack: 0.004, fall: 0.1, peak: 0.08 });
+  },
+  key2(ctx, out, t) {
+    // one crisp tap per cut, so fast typing clatters instead of smearing
+    const bus = place(ctx, out, 0.12);
+    hiss(ctx, bus, { t, freq: 4200, q: 1.6, attack: 0.0008, fall: 0.012, peak: 0.1 });
+    tone(ctx, bus, { t, type: 'triangle', from: 1500, to: 1200, bend: 0.01, attack: 0.001, fall: 0.03, peak: 0.1 });
+  },
+  click(ctx, out, t) {
+    const bus = place(ctx, out, 0.22);
+    hiss(ctx, bus, { t, freq: 3000, q: 2.4, attack: 0.0008, fall: 0.016, peak: 0.26 });
+    tone(ctx, bus, { t, from: 900, to: 1500, bend: 0.012, attack: 0.001, fall: 0.04, peak: 0.16 });
+  },
+  chime(ctx, out, t, variant) {
+    const bus = place(ctx, out, 0.55);
+    if (variant === 1) {
+      bell(ctx, bus, { t, freq: 1046, fall: 0.7, peak: 0.16 });
+      bell(ctx, bus, { t: t + 0.13, freq: 1568, fall: 1.2, peak: 0.18 });
+    } else if (variant === 2) {
+      [1318, 1760, 2093, 2637].forEach((f, i) => bell(ctx, bus, { t: t + i * 0.06, freq: f, fall: 0.8, peak: 0.1, pan: ((i % 3) - 1) * 0.5 }));
+    } else {
+      bell(ctx, bus, { t, freq: 1318, fall: 1.3, peak: 0.2 });
+      sub(ctx, bus, { t, from: 120, to: 60, fall: 0.25, peak: 0.12 });
+    }
+  },
+  tick(ctx, out, t) {
+    const bus = place(ctx, out, 0.18);
+    hiss(ctx, bus, { t, freq: 3800, q: 2.2, attack: 0.001, fall: 0.015, peak: 0.14 });
+  },
+  pluck(ctx, out, t) {
+    const bus = place(ctx, out, 0.35);
+    hiss(ctx, bus, { t, freq: 880, q: 18, attack: 0.002, fall: 0.28, peak: 0.4 });
+    bell(ctx, bus, { t, freq: 880, fall: 0.5, peak: 0.07 });
+  },
+  tok(ctx, out, t) {
+    const bus = place(ctx, out, 0.25);
+    tone(ctx, bus, { t, type: 'sine', from: 700, to: 420, bend: 0.03, attack: 0.001, fall: 0.07, peak: 0.3 });
+    hiss(ctx, bus, { t, freq: 2200, q: 1.5, attack: 0.001, fall: 0.02, peak: 0.1 });
+  },
+  sparkle(ctx, out, t) {
+    // the hero moment: a lift into it, a thump on the landing, shimmer after
+    const bus = place(ctx, out, 0.5);
+    whoosh(ctx, bus, { t, from: 700, to: 7000, fall: 0.3, peak: 0.13, q: 1.1 });
+    sub(ctx, bus, { t: t + 0.16, from: 170, to: 42, fall: 0.5, peak: 0.4 });
+    [1568, 2093, 2637, 3136].forEach((f, i) => {
+      bell(ctx, bus, { t: t + 0.16 + i * 0.045, freq: f, fall: 1.1 - i * 0.12, peak: 0.12, pan: ((i % 3) - 1) * 0.45 });
+    });
+  },
+};
+
+const STYLES = { studio: STUDIO, paper: PAPER };
+
 /** Schedule one effect, honouring the panel's switches. */
 export function trigger(ctx, out, name, t, sound) {
   const group = sound.fx[groupOf[name]];
@@ -165,7 +338,8 @@ export function trigger(ctx, out, name, t, sound) {
   const g = ctx.createGain();
   g.gain.value = group.volume * sound.master;
   g.connect(out);
-  EFFECTS[name]?.(ctx, g, Math.max(t, ctx.currentTime || 0), group.variant || 0);
+  const set = STYLES[sound.style] || STUDIO;
+  set[name]?.(ctx, g, Math.max(t, ctx.currentTime || 0), group.variant || 0);
 }
 
 /** The whole soundtrack, rendered off-screen: effects at their cuts, music underneath. */

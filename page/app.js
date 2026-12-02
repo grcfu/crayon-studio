@@ -466,6 +466,13 @@ const DEMO = { drawing: 'scribble', pops: 'props', roller: 'boing', typing: 'key
   }
 }
 
+$('soundstyle').querySelectorAll('.choice').forEach((b) => {
+  b.onclick = () => {
+    $('soundstyle').querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+    state.sound.style = b.dataset.v;
+  };
+});
+
 $('musicfile').onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
