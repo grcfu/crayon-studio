@@ -26,6 +26,7 @@ const state = {
   name: 'itsgracefu',
   titleColor: '',
   dress: '#1f2b4d',
+  markings: '',
   pattern: 'dots',
   pajama: '',
   show: Object.fromEntries(Object.keys(PROP_NAMES).map((k) => [k, true])),
@@ -41,6 +42,7 @@ function cutList() {
     const show = { ...(cut.show || {}) };
     for (const k of off) show[k] = false;
     const graceColors = { dress: state.dress };
+    if (state.markings) graceColors.markings = state.markings;
     if (state.pajama) graceColors.pajama = state.pajama;
     return { ...cut, show, graceColors, pattern: state.pattern, titleColor: state.titleColor || null, prefix: `c${i}` };
   });
@@ -262,11 +264,32 @@ function wireSwatches(id, apply) {
   };
   box.querySelectorAll('.swatch').forEach((s) => (s.onclick = () => pick(s.dataset.v, s)));
   const custom = box.querySelector('input[type=color]');
-  if (custom) custom.oninput = () => pick(custom.value, custom);
+  if (!custom) return;
+  // a little box for typing a colour code straight in
+  const hex = document.createElement('input');
+  hex.type = 'text';
+  hex.className = 'hex';
+  hex.placeholder = '#hex';
+  hex.maxLength = 7;
+  hex.spellcheck = false;
+  box.appendChild(hex);
+  custom.oninput = () => {
+    hex.value = custom.value;
+    pick(custom.value, custom);
+  };
+  hex.oninput = () => {
+    let v = hex.value.trim();
+    if (v && v[0] !== '#') v = '#' + v;
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+      custom.value = v.toLowerCase();
+      pick(v.toLowerCase(), custom);
+    }
+  };
 }
 wireSwatches('titleColor', (v) => (state.titleColor = v));
 wireSwatches('dress', (v) => (state.dress = v || '#1f2b4d'));
 wireSwatches('pajama', (v) => (state.pajama = v));
+wireSwatches('markings', (v) => (state.markings = v));
 
 $('pattern').querySelectorAll('.choice').forEach((b) => {
   b.onclick = () => {

@@ -165,3 +165,8 @@ footer a { color: inherit; }
 .swatches { flex-wrap: wrap; }
 #musicfile { font-size: 12px; width: 100%; }
 #musicname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--pencil); }
+input.hex {
+  width: 72px; border: 2px dashed var(--pencil); border-radius: 8px;
+  padding: 4px 7px; font-size: 12.5px; background: var(--paper); color: var(--ink);
+  font-weight: 700; text-transform: lowercase;
+}
