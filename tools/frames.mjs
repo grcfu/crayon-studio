@@ -12,7 +12,7 @@ import { frames, duration } from '../src/frames.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.env.OUT || resolve(root, 'sheets', 'intro');
 const fps = Number(process.env.FPS || 25);
-const cuts = frames({ episode: process.env.EPISODE || 'a day in my life' });
+const cuts = frames({ episode: process.env.EPISODE || 'a day in my life', opening: Number(process.env.OPENING || 1) });
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 console.log(`${cuts.length} cuts, ${duration(cuts).toFixed(2)}s`);
