@@ -26,7 +26,7 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | `tools/render.mjs` | Renders a still of the first version. |
 | `fonts/DMSans-Bold.ttf` | The one font, for CapCut and anywhere else. |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
-| `sheets/intro.mp4` | The intro: 46 cuts, 8.9 seconds, 1080p. |
+| `sheets/intro.mp4` | The intro: 36 cuts, 7.4 seconds, 1080p. |
 | `sheets/room-v2-dress.jpg`, `room-v2-pajamas.jpg` | The current version, both looks. |
 | `sheets/room-before.jpg`, `room-after.jpg`, `room-closeup.jpg` | The first version, for comparison. |
 | `sheets/character.png`, `character-closeup.png` | Grace on her own. |
