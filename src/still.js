@@ -105,40 +105,78 @@ function paper(prefix, C) {
  * The title across the top, typed one letter at a time.
  *   typed  how many letters are showing (leave out for all of them)
  */
-export function title(text, { typed, prefix = 't', colors = SET_COLORS, color, hand = false } = {}) {
+/** Split a line into up to `n` rows at word boundaries, keeping them balanced. */
+function splitRows(full, n, measure) {
+  if (n <= 1 || !full.includes(' ')) return [{ text: full, start: 0 }];
+  const words = full.split(' ');
+  const starts = [];
+  let at = 0;
+  for (const word of words) {
+    starts.push(at);
+    at += word.length + 1;
+  }
+  const row = (a, b) => words.slice(a, b).join(' ');
+  let best = null;
+  const consider = (cuts) => {
+    const edges = [0, ...cuts, words.length];
+    const rows = [];
+    for (let k = 0; k + 1 < edges.length; k++) rows.push({ text: row(edges[k], edges[k + 1]), start: starts[edges[k]] });
+    const widest = Math.max(...rows.map((r) => measure(r.text)));
+    if (!best || widest < best.widest) best = { rows, widest };
+  };
+  if (n === 2 || words.length < 3) {
+    for (let c = 1; c < words.length; c++) consider([c]);
+  } else {
+    for (let c1 = 1; c1 < words.length - 1; c1++) for (let c2 = c1 + 1; c2 < words.length; c2++) consider([c1, c2]);
+  }
+  return best.rows;
+}
+
+/**
+ * The title across the top, typed one letter at a time.
+ *   typed  how many letters are showing (leave out for all of them)
+ *   lines  how many rows it may wrap onto (1 to 3)
+ *   scale  the size dial: 1 is the usual size, smaller or bigger to taste
+ */
+export function title(text, { typed, prefix = 't', colors = SET_COLORS, color, hand = false, lines = 1, scale = 1 } = {}) {
   if (!text) return '';
   const full = text.toLowerCase();
-  const shown = typed === undefined ? full : full.slice(0, Math.max(0, typed));
   const ink = color || mix(colors.woodDark, '#2f1f14', 0.45);
   const art = makeLoose({ prefix: `${prefix}-rule`, seed: 9, ink, lineWidth: 3 });
+  // measure in ems, whichever lettering is in use
+  const em = hand ? (t) => letteringWidth(t) / 100 || 0.01 : (t) => textWidth(t, 1) || 0.01;
+  const rows = splitRows(full, Math.max(1, Math.min(3, lines)), em);
+  const widest = Math.max(...rows.map((r) => em(r.text)));
+  const cap = (rows.length > 2 ? 100 : rows.length > 1 ? 138 : 168) * scale;
+  const size = Math.min(cap, 1460 / widest);
+  const lineHeight = size * (rows.length > 2 ? 1.1 : 1.16);
+  const firstBase = Math.max(26, 24 * scale) + size * 0.82;
   let s = art.defs();
-  let size;
-  let w;
-  let x;
-  const y = 148;
-  if (hand) {
-    // the title in the same drawn letters as the banner
-    const em = letteringWidth(full) || 100;
-    size = Math.min(152, (1460 * 100) / em);
-    w = (em * size) / 100;
-    x = FRAME.width / 2 - w / 2;
-    s += lettering(art, shown, x, y, size, { color: ink, weight: 0.15 });
-    if (typed !== undefined && typed <= full.length) {
-      const cx = x + (letteringWidth(shown) * size) / 100 + size * 0.1;
-      s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.8).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.95).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
+  let lastX = 0;
+  let lastW = 0;
+  rows.forEach((r, i) => {
+    const w = em(r.text) * size;
+    const x = FRAME.width / 2 - w / 2;
+    const y = firstBase + i * lineHeight;
+    const visible = typed === undefined ? r.text.length : Math.max(0, Math.min(r.text.length, typed - r.start));
+    const shown = r.text.slice(0, visible);
+    if (shown) {
+      s += hand
+        ? lettering(art, shown, x, y, size, { color: ink, weight: 0.15 })
+        : `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
     }
-  } else {
-    size = fitText(full, 1460, 168);
-    w = textWidth(full, size);
-    x = FRAME.width / 2 - w / 2;
-    s += `<text x="${x.toFixed(1)}" y="${y}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${ink}" letter-spacing="${(size * 0.005).toFixed(2)}">${escapeXml(shown)}</text>`;
-    if (typed !== undefined && typed <= full.length) {
-      const cx = x + textWidth(shown, size) + size * 0.06;
+    // the caret sits wherever the typing has got to
+    const here = typed !== undefined && typed >= r.start && (typed <= r.start + r.text.length || i === rows.length - 1);
+    if (here && typed <= full.length) {
+      const cx = x + (hand ? (letteringWidth(shown) * size) / 100 + size * 0.1 : textWidth(shown, size) + size * 0.06);
       s += `<rect x="${cx.toFixed(1)}" y="${(y - size * 0.76).toFixed(1)}" width="${(size * 0.07).toFixed(1)}" height="${(size * 0.88).toFixed(1)}" fill="${ink}" opacity="0.85"/>`;
     }
-  }
-  // a quick underline, drawn as if swept in by hand
-  s += art.line(`M ${(x - 6).toFixed(1)} ${y + size * 0.26} L ${(x + w + 6).toFixed(1)} ${(y + size * 0.26 + 3).toFixed(1)}`, { w: 3.4, opacity: 0.35 });
+    lastX = x;
+    lastW = w;
+  });
+  // a quick underline under the last row, drawn as if swept in by hand
+  const uy = firstBase + (rows.length - 1) * lineHeight + size * 0.26;
+  s += art.line(`M ${(lastX - 6).toFixed(1)} ${uy.toFixed(1)} L ${(lastX + lastW + 6).toFixed(1)} ${(uy + 3).toFixed(1)}`, { w: 3.4, opacity: 0.35 });
   return s;
 }
 
@@ -173,6 +211,8 @@ export function still({
   curl = false,
   pattern = 'dots',
   lettered = false,
+  titleLines = 1,
+  titleScale = 1,
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
   if (bare) {
@@ -311,7 +351,7 @@ ${page.over}
     }
   }
 
-  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor, hand: lettered }));
+  parts.push(title(episode, { typed, prefix: `${prefix}-title`, colors: C, color: titleColor, hand: lettered, lines: titleLines, scale: titleScale }));
   parts.push(page.over);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FRAME.width} ${FRAME.height}" width="${FRAME.width}" height="${FRAME.height}">
