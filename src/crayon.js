@@ -253,21 +253,46 @@ export function makeCrayon({
 
 /** Polka dots or stripes to lay over a shape. Returns { def, overlay(d) }. */
 export function pattern(id, kind, color, { size = 26, weight = 3.6 } = {}) {
+  const wrap = (body) => ({
+    def: `<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${body}</pattern>`,
+    overlay: (d) => `<path d="${d}" fill="url(#${id})"/>`,
+  });
+  const h = size / 2;
   if (kind === 'dots') {
-    const h = size / 2;
-    return {
-      def: `<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">
-  <circle cx="${h / 2}" cy="${h / 2}" r="${weight}" fill="${color}"/>
-  <circle cx="${h * 1.5}" cy="${h * 1.5}" r="${weight}" fill="${color}"/>
-</pattern>`,
-      overlay: (d) => `<path d="${d}" fill="url(#${id})"/>`,
+    return wrap(
+      `<circle cx="${h / 2}" cy="${h / 2}" r="${weight}" fill="${color}"/>` +
+        `<circle cx="${h * 1.5}" cy="${h * 1.5}" r="${weight}" fill="${color}"/>`,
+    );
+  }
+  if (kind === 'hearts') {
+    const heart = (cx, cy, k) =>
+      `<path d="M ${cx} ${cy + 3.4 * k} C ${cx - 4.4 * k} ${cy + 0.4 * k} ${cx - 3.8 * k} ${cy - 3.6 * k} ${cx - 1.6 * k} ${cy - 3.6 * k} ` +
+      `C ${cx - 0.6 * k} ${cy - 3.6 * k} ${cx} ${cy - 2.6 * k} ${cx} ${cy - 2 * k} ` +
+      `C ${cx} ${cy - 2.6 * k} ${cx + 0.6 * k} ${cy - 3.6 * k} ${cx + 1.6 * k} ${cy - 3.6 * k} ` +
+      `C ${cx + 3.8 * k} ${cy - 3.6 * k} ${cx + 4.4 * k} ${cy + 0.4 * k} ${cx} ${cy + 3.4 * k} Z" fill="${color}"/>`;
+    const k = weight / 2.6;
+    return wrap(heart(h / 2, h / 2, k) + heart(h * 1.5, h * 1.5, k));
+  }
+  if (kind === 'flowers') {
+    const flower = (cx, cy, k) => {
+      let s = '';
+      for (let p = 0; p < 5; p++) {
+        const a = (p * 2 * Math.PI) / 5 - Math.PI / 2;
+        s += `<circle cx="${(cx + Math.cos(a) * 2.5 * k).toFixed(1)}" cy="${(cy + Math.sin(a) * 2.5 * k).toFixed(1)}" r="${(1.6 * k).toFixed(1)}" fill="${color}"/>`;
+      }
+      return s + `<circle cx="${cx}" cy="${cy}" r="${(1.2 * k).toFixed(1)}" fill="${color}" opacity="0.55"/>`;
     };
+    const k = weight / 2.3;
+    return wrap(flower(h / 2, h / 2, k) + flower(h * 1.5, h * 1.5, k));
+  }
+  if (kind === 'gingham') {
+    const w = weight * 2.4;
+    return wrap(
+      `<rect x="${size / 2 - w / 2}" y="0" width="${w}" height="${size}" fill="${color}" opacity="0.45"/>` +
+        `<rect x="0" y="${size / 2 - w / 2}" width="${size}" height="${w}" fill="${color}" opacity="0.45"/>` +
+        `<rect x="${size / 2 - w / 2}" y="${size / 2 - w / 2}" width="${w}" height="${w}" fill="${color}" opacity="0.8"/>`,
+    );
   }
   // vertical stripes
-  return {
-    def: `<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">
-  <rect x="${size / 2 - weight / 2}" y="0" width="${weight}" height="${size}" fill="${color}"/>
-</pattern>`,
-    overlay: (d) => `<path d="${d}" fill="url(#${id})"/>`,
-  };
+  return wrap(`<rect x="${size / 2 - weight / 2}" y="0" width="${weight}" height="${size}" fill="${color}"/>`);
 }

@@ -43,12 +43,17 @@
       <label>channel name (on the laptop)
         <input id="name" type="text" maxlength="14" value="itsgracefu" spellcheck="false">
       </label>
-      <label>title colour</label>
+      <label>title colour (same shelf as the dress, so they can match)</label>
       <div class="swatches" id="titleColor">
         <button class="swatch on" data-v="" style="background:#4b3524" title="brown (default)"></button>
-        <button class="swatch" data-v="#1f2b4d" style="background:#1f2b4d" title="navy, like the dress"></button>
+        <button class="swatch" data-v="#1f2b4d" style="background:#1f2b4d" title="navy"></button>
+        <button class="swatch" data-v="#5d3b27" style="background:#5d3b27" title="chocolate"></button>
+        <button class="swatch" data-v="#8a2f3c" style="background:#8a2f3c" title="cherry"></button>
+        <button class="swatch" data-v="#3c4d3a" style="background:#3c4d3a" title="forest"></button>
+        <button class="swatch" data-v="#c2697a" style="background:#c2697a" title="dusty rose"></button>
+        <button class="swatch" data-v="#7d6f9e" style="background:#7d6f9e" title="lilac"></button>
         <button class="swatch" data-v="#a9774a" style="background:#a9774a" title="honey wood"></button>
-        <button class="swatch" data-v="#c2697a" style="background:#c2697a" title="rose"></button>
+        <button class="swatch" data-v="#2b2b31" style="background:#2b2b31" title="ink"></button>
         <input type="color" value="#4b3524" title="any colour">
       </div>
     </details>
@@ -61,12 +66,19 @@
         <button class="swatch" data-v="#5d3b27" style="background:#5d3b27" title="chocolate"></button>
         <button class="swatch" data-v="#8a2f3c" style="background:#8a2f3c" title="cherry"></button>
         <button class="swatch" data-v="#3c4d3a" style="background:#3c4d3a" title="forest"></button>
+        <button class="swatch" data-v="#c2697a" style="background:#c2697a" title="dusty rose"></button>
+        <button class="swatch" data-v="#7d6f9e" style="background:#7d6f9e" title="lilac"></button>
+        <button class="swatch" data-v="#a9774a" style="background:#a9774a" title="honey wood"></button>
+        <button class="swatch" data-v="#2b2b31" style="background:#2b2b31" title="ink"></button>
         <input type="color" value="#1f2b4d" title="any colour">
       </div>
       <label>dress pattern</label>
       <div class="choices" id="pattern">
         <button class="choice on" data-v="dots">polka dots</button>
         <button class="choice" data-v="stripes">stripes</button>
+        <button class="choice" data-v="hearts">hearts</button>
+        <button class="choice" data-v="flowers">flowers</button>
+        <button class="choice" data-v="gingham">gingham</button>
         <button class="choice" data-v="plain">plain</button>
       </div>
       <label>pajama colour</label>
@@ -85,6 +97,7 @@
 
     <details>
       <summary>export</summary>
+      <label class="checkline"><input id="withsound" type="checkbox" checked> include the sound</label>
       <label>video</label>
       <div class="row">
         <button id="mp4-1080" class="big">download mp4 · 1080p</button>
@@ -96,9 +109,19 @@
       <div id="exporting"><div id="exporting-bar"></div><span id="exporting-text"></span></div>
     </details>
 
-    <details>
+    <details open>
       <summary>sound</summary>
-      <p class="hint">next up: little pops as your things arrive, typewriter clicks for the typing, a click and a chime on subscribe — plus your own audio, and a silent switch for export.</p>
+      <div id="soundpanel"></div>
+      <label>your own audio, underneath the effects</label>
+      <div class="row">
+        <input id="musicfile" type="file" accept="audio/*">
+      </div>
+      <div class="fxrow" id="musicrow" hidden>
+        <span id="musicname"></span>
+        <input id="musicvol" type="range" min="0" max="1" step="0.05" value="0.6" title="music volume">
+        <button id="musicx" class="mini" title="remove">×</button>
+      </div>
+      <p class="hint">every effect is made from scratch in code, so none of it can ever get a copyright claim. the preview plays them live; press the little ▸ to hear one on its own.</p>
     </details>
   </aside>
 </main>

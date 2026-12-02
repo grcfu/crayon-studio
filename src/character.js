@@ -54,7 +54,10 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
   const dots = pattern(`${prefix}-dots`, 'dots', mark, { size: 17, weight: 2.3 });
   const stripes = pattern(`${prefix}-stripes`, 'stripes', mark, { size: 12, weight: 2.6 });
   // what the dress is patterned with: dots, stripes or nothing
-  const skin2 = patternName === 'stripes' ? stripes : patternName === 'plain' ? null : dots;
+  const extra = ['hearts', 'flowers', 'gingham'].includes(patternName)
+    ? pattern(`${prefix}-${patternName}`, patternName, mark, { size: patternName === 'gingham' ? 15 : 19, weight: 2.4 })
+    : null;
+  const skin2 = extra || (patternName === 'stripes' ? stripes : patternName === 'plain' ? null : dots);
 
   // Several pen strokes that follow one guide curve, each a little different.
   // guide = [x0,y0, x1,y1, x2,y2, x3,y3]; the tip wanders more than the root.
