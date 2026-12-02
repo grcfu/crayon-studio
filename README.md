@@ -15,14 +15,17 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | `src/stage.js` | A small perspective camera, so the room can be seen from an angle. The room is measured in centimetres. |
 | `src/set.js` | The room drawn with that softer hand: cream, butter, honey and warm wood, and no navy anywhere. |
 | `src/still.js` | Puts a finished still together, and types the episode title across the top. |
+| `src/frames.js` | The intro as a list of cuts: what each still shows and how long it is held. |
 | `src/type.js` | DM Sans measured, so text can be laid out without a browser. |
 | `src/room.js` | The first, straight-on version of the room (kept for comparison). |
 | `src/props.js` | Grace's things, each drawn around its own origin so it can be moved, resized or switched off. No brands or logos. |
 | `src/scene.js` | Puts one still together: paper, room, props and Grace. |
 | `tools/still.mjs` | Renders a still of the current version. |
+| `tools/frames.mjs` | Draws every cut and stitches them into `sheets/intro.mp4`. |
 | `tools/render.mjs` | Renders a still of the first version. |
 | `fonts/DMSans-Bold.ttf` | The one font, for CapCut and anywhere else. |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
+| `sheets/intro.mp4` | The intro so far: 36 cuts, 7.7 seconds, 1080p. |
 | `sheets/room-v2-dress.jpg`, `room-v2-pajamas.jpg` | The current version, both looks. |
 | `sheets/room-before.jpg`, `room-after.jpg`, `room-closeup.jpg` | The first version, for comparison. |
 | `sheets/character.png`, `character-closeup.png` | Grace on her own. |
@@ -32,6 +35,9 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 ```bash
 npm start                                  # the current still
 npm run sheet                              # the character sheet
+
+npm run intro                              # the whole intro, as sheets/intro.mp4
+EPISODE='baking all day' npm run intro     # same, with another title
 
 SET='look=before|episode=baking all day' npm start   # pajamas, another title
 SET='hand=ink' npm start                             # Grace drawn with the firm pen
@@ -58,7 +64,7 @@ The room is deliberately quiet: the only saturated thing in the picture is Grace
 1. Character (done)
 2. Room and props (done)
 3. Title typed across the top (done)
-4. Intro: the six beats as cuts between still drawings
+4. Intro: the six beats as cuts between still drawings (done)
 5. Intro page: a little editor where props, outfits and text can be swapped, with sound, then exported as a video
 6. Channel banner
 7. End screen
