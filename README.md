@@ -26,7 +26,8 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | `tools/render.mjs` | Renders a still of the first version. |
 | `fonts/DMSans-Bold.ttf` | The one font, for CapCut and anywhere else. |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
-| `sheets/intro.mp4` | The intro so far: 45 cuts, 9.5 seconds, 1080p. |
+| `sheets/intro.mp4` | The intro, opening 1 (open close on her, pull back): 46 cuts, 8.9 seconds, 1080p. |
+| `sheets/intro-opening-2.mp4` | The same intro, opening 2 (the drawing draws itself): 50 cuts, 10.0 seconds. |
 | `sheets/room-v2-dress.jpg`, `room-v2-pajamas.jpg` | The current version, both looks. |
 | `sheets/room-before.jpg`, `room-after.jpg`, `room-closeup.jpg` | The first version, for comparison. |
 | `sheets/character.png`, `character-closeup.png` | Grace on her own. |
@@ -38,6 +39,7 @@ npm start                                  # the current still
 npm run sheet                              # the character sheet
 
 npm run intro                              # the whole intro, as sheets/intro.mp4
+OPENING=2 npm run intro                    # the other opening
 EPISODE='baking all day' npm run intro     # same, with another title
 
 SET='look=before|episode=baking all day' npm start   # pajamas, another title
