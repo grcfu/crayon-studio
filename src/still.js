@@ -143,6 +143,7 @@ export function still({
   bare = false,
   stage = 0,
   curl = false,
+  pattern = 'dots',
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
   if (bare) {
@@ -202,6 +203,7 @@ ${page.over}
       look,
       stage,
       curl,
+      pattern,
       seed: seed + 3,
       prefix: `${prefix}-grace`,
       // her straw and her necklace follow the room; the dress keeps its navy

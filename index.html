@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crayon studio</title>
+<link rel="stylesheet" href="page/ui.css">
+</head>
+<body>
+<header>
+  <h1>crayon studio</h1>
+  <nav id="tabs">
+    <button class="tab on" data-tab="intro">intro</button>
+    <button class="tab" data-tab="banner" disabled title="next up">banner</button>
+    <button class="tab" data-tab="end" disabled title="next up">end screen</button>
+  </nav>
+  <span id="status"></span>
+</header>
+
+<main>
+  <section id="stage">
+    <div id="screen">
+      <canvas id="preview" width="960" height="540"></canvas>
+      <div id="building"><div id="building-bar"></div><span id="building-text">warming up the pens…</span></div>
+    </div>
+    <div id="transport">
+      <button id="restart" title="back to the start">&#8676;</button>
+      <button id="prev" title="one cut back">&#8249;</button>
+      <button id="play" title="play / pause">play</button>
+      <button id="next" title="one cut on">&#8250;</button>
+      <span id="clock">0.0s</span>
+    </div>
+    <div id="timeline" title="click a cut to jump to it"></div>
+    <p id="cutlabel"></p>
+  </section>
+
+  <aside id="panel">
+    <details open>
+      <summary>text</summary>
+      <label>episode title
+        <input id="episode" type="text" maxlength="26" value="a day in my life" spellcheck="false">
+      </label>
+      <label>channel name (on the laptop)
+        <input id="name" type="text" maxlength="14" value="itsgracefu" spellcheck="false">
+      </label>
+      <label>title colour</label>
+      <div class="swatches" id="titleColor">
+        <button class="swatch on" data-v="" style="background:#4b3524" title="brown (default)"></button>
+        <button class="swatch" data-v="#1f2b4d" style="background:#1f2b4d" title="navy, like the dress"></button>
+        <button class="swatch" data-v="#a9774a" style="background:#a9774a" title="honey wood"></button>
+        <button class="swatch" data-v="#c2697a" style="background:#c2697a" title="rose"></button>
+        <input type="color" value="#4b3524" title="any colour">
+      </div>
+    </details>
+
+    <details open>
+      <summary>outfit</summary>
+      <label>dress colour</label>
+      <div class="swatches" id="dress">
+        <button class="swatch on" data-v="#1f2b4d" style="background:#1f2b4d" title="navy (default)"></button>
+        <button class="swatch" data-v="#5d3b27" style="background:#5d3b27" title="chocolate"></button>
+        <button class="swatch" data-v="#8a2f3c" style="background:#8a2f3c" title="cherry"></button>
+        <button class="swatch" data-v="#3c4d3a" style="background:#3c4d3a" title="forest"></button>
+        <input type="color" value="#1f2b4d" title="any colour">
+      </div>
+      <label>dress pattern</label>
+      <div class="choices" id="pattern">
+        <button class="choice on" data-v="dots">polka dots</button>
+        <button class="choice" data-v="stripes">stripes</button>
+        <button class="choice" data-v="plain">plain</button>
+      </div>
+      <label>pajama colour</label>
+      <div class="swatches" id="pajama">
+        <button class="swatch on" data-v="" style="background:#eed48a" title="honey (default)"></button>
+        <button class="swatch" data-v="#f3e4c0" style="background:#f3e4c0" title="cream"></button>
+        <button class="swatch" data-v="#cfdbea" style="background:#cfdbea" title="soft blue"></button>
+        <input type="color" value="#eed48a" title="any colour">
+      </div>
+    </details>
+
+    <details open>
+      <summary>props</summary>
+      <div id="props" class="checks"></div>
+    </details>
+
+    <details>
+      <summary>export</summary>
+      <label>video</label>
+      <div class="row">
+        <button id="mp4-1080" class="big">download mp4 · 1080p</button>
+        <button id="mp4-4k" class="big ghost">4k</button>
+      </div>
+      <p class="hint" id="exporthint">h.264, 25 fps — drops straight into CapCut or iMovie.</p>
+      <label>still</label>
+      <div class="row"><button id="png" class="big ghost">download this cut as png</button></div>
+      <div id="exporting"><div id="exporting-bar"></div><span id="exporting-text"></span></div>
+    </details>
+
+    <details>
+      <summary>sound</summary>
+      <p class="hint">next up: little pops as your things arrive, typewriter clicks for the typing, a click and a chime on subscribe — plus your own audio, and a silent switch for export.</p>
+    </details>
+  </aside>
+</main>
+
+<footer>drawn in ink, marker and pencil, straight from the code in this repo · <a href="https://github.com/grcfu/crayon-studio">grcfu/crayon-studio</a></footer>
+
+<script src="page/vendor/mp4-muxer.js"></script>
+<script type="module" src="page/app.js"></script>
+</body>
+</html>

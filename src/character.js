@@ -23,7 +23,7 @@ const open = (d) => d.replace(/\s*Z\s*$/, '');
 // everything below the hips is drawn a little shorter than first sketched
 const LEGS = (d) => warpPath(d, (x, y) => [x, y > 430 ? 430 + (y - 430) * 0.88 : y]);
 
-export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt, stage = 0, curl = false, kit = makeInk, kitOptions = {} } = {}) {
+export function character({ look = 'after', seed = 4, prefix = 'grace', colors = {}, tilt, stage = 0, curl = false, pattern: patternName = 'dots', kit = makeInk, kitOptions = {} } = {}) {
   const C = {
     ...PALETTE,
     skin: '#f0c7a3',
@@ -50,8 +50,11 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
   const head = []; // face and the hair around it (tilts)
   const front = []; // things in front of the hair: the drink, or her raised arms
 
-  const dots = pattern(`${prefix}-dots`, 'dots', C.white, { size: 17, weight: 2.3 });
-  const stripes = pattern(`${prefix}-stripes`, 'stripes', C.white, { size: 12, weight: 2.6 });
+  const mark = colors.markings || C.white;
+  const dots = pattern(`${prefix}-dots`, 'dots', mark, { size: 17, weight: 2.3 });
+  const stripes = pattern(`${prefix}-stripes`, 'stripes', mark, { size: 12, weight: 2.6 });
+  // what the dress is patterned with: dots, stripes or nothing
+  const skin2 = patternName === 'stripes' ? stripes : patternName === 'plain' ? null : dots;
 
   // Several pen strokes that follow one guide curve, each a little different.
   // guide = [x0,y0, x1,y1, x2,y2, x3,y3]; the tip wanders more than the root.
@@ -132,7 +135,7 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
         'C 136 864 170 856 200 864 C 230 856 264 864 296 850 C 282 720 262 560 248 430 C 244 404 236 380 228 356 ' +
         'C 232 330 238 300 242 270 C 239 262 234 256 228 250 C 220 262 210 274 200 284 C 190 274 180 262 172 250 Z',
     );
-    body.push(dots.def, art.fill(dress, C.dress, { overlay: dots.overlay(dress), tint: 0.25 }));
+    body.push(skin2 ? skin2.def : '', art.fill(dress, C.dress, { overlay: skin2 ? skin2.overlay(dress) : '', tint: 0.25 }));
     const fold = { color: mix(C.dress, '#000000', 0.45), w: 2.2, taper: 'both', opacity: 0.7 };
     body.push(art.line('M 173 357 Q 200 366 227 357', { ...fold, w: 1.8 }));
     for (const d of ['M 190 372 C 184 520 174 700 166 852', 'M 214 376 C 222 520 236 700 244 854', 'M 232 452 C 244 580 260 730 270 852', 'M 176 470 C 168 580 152 720 138 846']) {

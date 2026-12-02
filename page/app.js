@@ -1,0 +1,330 @@
+// app.js
+// The little editor: builds every cut of the intro from src/, shows it playing,
+// and lets the text, colours and props be changed and the result downloaded.
+
+import { still, FRAME } from '../src/still.js';
+import { frames } from '../src/frames.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- settings
+const PROP_NAMES = {
+  laptop: 'laptop',
+  camera: 'camera',
+  boba: 'boba',
+  whisk: 'whisk & bowl',
+  polish: 'nail polish',
+  gloss: 'lip gloss',
+  volleyball: 'volleyball',
+  bag: 'shopping bag',
+  pinboard: 'pinboard',
+};
+
+const state = {
+  episode: 'a day in my life',
+  name: 'itsgracefu',
+  titleColor: '',
+  dress: '#1f2b4d',
+  pattern: 'dots',
+  pajama: '',
+  show: Object.fromEntries(Object.keys(PROP_NAMES).map((k) => [k, true])),
+};
+
+/** Every cut of the intro, with the settings folded in. */
+function cutList() {
+  const cuts = frames({ episode: state.episode.trim().toLowerCase() || ' ', name: state.name.trim().toLowerCase() || 'itsgracefu' });
+  const off = Object.keys(state.show).filter((k) => !state.show[k]);
+  return cuts.map((cut, i) => {
+    const show = { ...(cut.show || {}) };
+    for (const k of off) show[k] = false;
+    const graceColors = { dress: state.dress };
+    if (state.pajama) graceColors.pajama = state.pajama;
+    return { ...cut, show, graceColors, pattern: state.pattern, titleColor: state.titleColor || null, prefix: `c${i}` };
+  });
+}
+
+// ------------------------------------------------- drawing cuts into bitmaps
+let fontCss = null;
+async function font() {
+  if (fontCss) return fontCss;
+  const bytes = new Uint8Array(await (await fetch('fonts/DMSans-Bold.ttf')).arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  fontCss = `<style>@font-face{font-family:'DM Sans';font-weight:700;src:url(data:font/ttf;base64,${btoa(bin)}) format('truetype');}</style>`;
+  return fontCss;
+}
+
+async function drawCut(options, width, height) {
+  const { hold, ...opts } = options;
+  // the font rides inside the SVG, so the title still sets correctly off-screen
+  const svg = still(opts).replace('>', `>${await font()}`);
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('could not draw a cut')); img.src = url; });
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// a cut only gets redrawn when the settings it shows have changed
+let cache = new Map();
+let cuts = []; // [{ hold, key }]
+let building = false;
+let buildAgain = false;
+
+async function rebuild() {
+  if (building) { buildAgain = true; return; }
+  building = true;
+  const bar = $('building');
+  bar.classList.remove('hidden');
+  try {
+    const list = cutList();
+    cuts = list.map((c) => ({ hold: c.hold, key: JSON.stringify(c) }));
+    buildTimeline();
+    const kept = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const key = cuts[i].key;
+      if (!kept.has(key)) {
+        if (cache.has(key)) kept.set(key, cache.get(key));
+        else {
+          $('building-text').textContent = `drawing cut ${i + 1} of ${list.length}…`;
+          $('building-bar').style.setProperty('--p', `${Math.round(((i + 1) / list.length) * 100)}%`);
+          kept.set(key, await drawCut(list[i], 960, 540));
+        }
+      }
+    }
+    cache = kept;
+    total = cuts.reduce((s, c) => s + c.hold, 0);
+    $('status').textContent = `${cuts.length} cuts · ${total.toFixed(1)}s`;
+    draw(Math.min(cut, cuts.length - 1));
+  } finally {
+    bar.classList.add('hidden');
+    building = false;
+    if (buildAgain) { buildAgain = false; rebuild(); }
+  }
+}
+
+// ---------------------------------------------------------------- playback
+const ctx = $('preview').getContext('2d');
+let cut = 0;
+let total = 0;
+let playing = false;
+let clock = 0;
+let lastTick = 0;
+
+function startOf(i) {
+  let t = 0;
+  for (let k = 0; k < i; k++) t += cuts[k].hold;
+  return t;
+}
+function cutAt(t) {
+  let acc = 0;
+  for (let i = 0; i < cuts.length; i++) {
+    acc += cuts[i].hold;
+    if (t < acc) return i;
+  }
+  return cuts.length - 1;
+}
+
+function draw(i) {
+  cut = Math.max(0, Math.min(i, cuts.length - 1));
+  const canvas = cache.get(cuts[cut]?.key);
+  if (canvas) ctx.drawImage(canvas, 0, 0);
+  $('clock').textContent = `${clock.toFixed(1)}s / ${total.toFixed(1)}s`;
+  $('cutlabel').textContent = `cut ${cut + 1} of ${cuts.length}`;
+  [...$('timeline').children].forEach((seg, k) => {
+    seg.className = 'seg' + (k < cut ? ' done' : k === cut ? ' now' : '');
+  });
+}
+
+function tick(now) {
+  if (!playing) return;
+  clock += (now - lastTick) / 1000;
+  lastTick = now;
+  if (clock >= total) {
+    clock = total;
+    playing = false;
+    $('play').textContent = 'replay';
+  }
+  draw(cutAt(clock));
+  if (playing) requestAnimationFrame(tick);
+}
+
+function play() {
+  if (building) return;
+  if (playing) {
+    playing = false;
+    $('play').textContent = 'play';
+    return;
+  }
+  if (clock >= total - 0.01) clock = 0;
+  playing = true;
+  $('play').textContent = 'pause';
+  lastTick = performance.now();
+  requestAnimationFrame(tick);
+}
+
+function seekCut(i) {
+  playing = false;
+  $('play').textContent = 'play';
+  clock = startOf(Math.max(0, Math.min(i, cuts.length - 1)));
+  draw(cutAt(clock));
+}
+
+function buildTimeline() {
+  const line = $('timeline');
+  line.innerHTML = '';
+  cuts.forEach((c, i) => {
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    seg.style.flexGrow = c.hold;
+    seg.title = `cut ${i + 1} · ${c.hold.toFixed(2)}s`;
+    seg.onclick = () => seekCut(i);
+    line.appendChild(seg);
+  });
+}
+
+$('play').onclick = play;
+$('restart').onclick = () => { seekCut(0); play(); };
+$('prev').onclick = () => seekCut(cutAt(clock) - 1);
+$('next').onclick = () => seekCut(cutAt(clock) + 1);
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === ' ') { e.preventDefault(); play(); }
+  if (e.key === 'ArrowLeft') seekCut(cutAt(clock) - 1);
+  if (e.key === 'ArrowRight') seekCut(cutAt(clock) + 1);
+});
+
+// ---------------------------------------------------------------- controls
+let timer = null;
+function changed() {
+  clearTimeout(timer);
+  timer = setTimeout(rebuild, 450);
+}
+
+$('episode').oninput = (e) => { state.episode = e.target.value; changed(); };
+$('name').oninput = (e) => { state.name = e.target.value; changed(); };
+
+function wireSwatches(id, apply) {
+  const box = $(id);
+  const pick = (value, el) => {
+    box.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('on', s === el));
+    apply(value);
+    changed();
+  };
+  box.querySelectorAll('.swatch').forEach((s) => (s.onclick = () => pick(s.dataset.v, s)));
+  const custom = box.querySelector('input[type=color]');
+  if (custom) custom.oninput = () => pick(custom.value, custom);
+}
+wireSwatches('titleColor', (v) => (state.titleColor = v));
+wireSwatches('dress', (v) => (state.dress = v || '#1f2b4d'));
+wireSwatches('pajama', (v) => (state.pajama = v));
+
+$('pattern').querySelectorAll('.choice').forEach((b) => {
+  b.onclick = () => {
+    $('pattern').querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+    state.pattern = b.dataset.v;
+    changed();
+  };
+});
+
+for (const [key, label] of Object.entries(PROP_NAMES)) {
+  const wrap = document.createElement('label');
+  const tick = document.createElement('input');
+  tick.type = 'checkbox';
+  tick.checked = true;
+  tick.onchange = () => { state.show[key] = tick.checked; changed(); };
+  wrap.append(tick, label);
+  $('props').appendChild(wrap);
+}
+
+// ----------------------------------------------------------------- export
+function save(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+$('png').onclick = async () => {
+  const list = cutList();
+  const canvas = await drawCut(list[cut], FRAME.width, FRAME.height);
+  canvas.toBlob((b) => save(b, `intro-cut-${cut + 1}.png`), 'image/png');
+};
+
+async function exportMp4(scale) {
+  if (!('VideoEncoder' in window) || typeof Mp4Muxer === 'undefined') {
+    $('exporthint').textContent = 'this browser cannot make videos — chrome or edge can, or ask claude to render it into the repo.';
+    return;
+  }
+  const buttons = [$('mp4-1080'), $('mp4-4k'), $('png')];
+  buttons.forEach((b) => (b.disabled = true));
+  const box = $('exporting');
+  box.classList.remove('hidden');
+  try {
+    const W = FRAME.width * scale;
+    const H = FRAME.height * scale;
+    const fps = 25;
+    const muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: 'avc', width: W, height: H },
+      fastStart: 'in-memory',
+    });
+    let bad = null;
+    const encoder = new VideoEncoder({
+      output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      error: (e) => (bad = e),
+    });
+    encoder.configure({
+      codec: scale > 1 ? 'avc1.640034' : 'avc1.640028',
+      width: W,
+      height: H,
+      bitrate: 10_000_000 * scale,
+      framerate: fps,
+    });
+    const list = cutList();
+    let time = 0;
+    let frame = 0;
+    for (let i = 0; i < list.length; i++) {
+      $('exporting-text').textContent = `drawing cut ${i + 1} of ${list.length} at ${H}p…`;
+      $('exporting-bar').style.setProperty('--p', `${Math.round(((i + 1) / list.length) * 90)}%`);
+      const canvas = await drawCut(list[i], W, H);
+      time += list[i].hold;
+      const until = Math.max(frame + 1, Math.round(time * fps));
+      while (frame < until) {
+        const vf = new VideoFrame(canvas, { timestamp: (frame * 1e6) / fps, duration: 1e6 / fps });
+        encoder.encode(vf, { keyFrame: frame % 50 === 0 });
+        vf.close();
+        frame++;
+      }
+      // let the encoder drain so memory stays sane
+      if (encoder.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 50));
+      if (bad) throw bad;
+    }
+    $('exporting-text').textContent = 'packing the file…';
+    $('exporting-bar').style.setProperty('--p', '97%');
+    await encoder.flush();
+    muxer.finalize();
+    save(new Blob([muxer.target.buffer], { type: 'video/mp4' }), scale > 1 ? 'grace-intro-4k.mp4' : 'grace-intro-1080p.mp4');
+    $('exporting-text').textContent = 'done! check your downloads.';
+  } catch (err) {
+    $('exporting-text').textContent = `that didn't work: ${err.message}`;
+  } finally {
+    buttons.forEach((b) => (b.disabled = false));
+    setTimeout(() => box.classList.add('hidden'), 4000);
+  }
+}
+$('mp4-1080').onclick = () => exportMp4(1);
+$('mp4-4k').onclick = () => exportMp4(2);
+
+// ------------------------------------------------------------------- start
+rebuild().then(() => {
+  window.__ready = true;
+});

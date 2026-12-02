@@ -58,20 +58,23 @@ export function frames({ episode = 'a day in my life', name = NAME } = {}) {
   add(0.24, { look: 'ready', show: { ...props }, view: VIEWS.mid, seed: 47, screen: blank });
   add(0.26, { look: 'ready', show: { ...props }, view: VIEWS.screen, seed: 54, screen: blank });
 
-  // 6. the name types itself two letters at a time, and partway through the
-  //    cursor sets off for the subscribe button, arriving as the last letters land
-  // it comes in from below the page and climbs to the button
-  const CURSOR = { 6: [62, -54], 8: [42, -70], 10: [16, -82] };
-  for (let i = 2; i <= name.length; i += 2) {
-    const last = i >= name.length;
+  // 6. the name types itself two letters at a time, and over the last three
+  //    cuts the cursor comes in from below the page and climbs to the subscribe
+  //    button, arriving just as the final letters land
+  const shown = [];
+  for (let i = 2; i < name.length + 2; i += 2) shown.push(Math.min(i, name.length));
+  const climb = [[62, -54], [42, -70], [16, -82]];
+  shown.forEach((count, idx) => {
+    const fromEnd = shown.length - 1 - idx;
+    const last = fromEnd === 0;
     add(last ? 0.16 : 0.09, {
       look: 'ready',
       show: { ...props },
       view: VIEWS.screen,
       seed: 54,
-      screen: { name: name.slice(0, i), caret: !last, picked: null, cursor: CURSOR[i] || null },
+      screen: { name: name.slice(0, count), caret: !last, picked: null, cursor: fromEnd < 3 ? climb[2 - fromEnd] : null },
     });
-  }
+  });
 
   // 7. and clicks
   const at = (cursor, extra) => ({ look: 'ready', show: { ...props }, view: VIEWS.screen, seed: 54, screen: { name, picked: null, cursor, ...extra } });

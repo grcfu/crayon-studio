@@ -2,6 +2,18 @@
 
 Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon character, a channel banner, an intro and an end screen. Everything is drawn in code as SVG, so it stays sharp at any size and every colour can be changed.
 
+## The editor
+
+`index.html` is a little editor for the intro. It draws every cut right in the browser, plays them, and lets the episode title, channel name, title colour, dress colour and pattern, pajama colour and props be changed — then downloads the result as an H.264 MP4 (1080p or 4K) that CapCut and iMovie accept, or any single cut as a PNG.
+
+Run it locally with any static server, for example:
+
+```bash
+npx serve .          # or: python3 -m http.server
+```
+
+Or turn on GitHub Pages for this branch and it is a website.
+
 ![the window desk, seen from an angle](sheets/room-v2-dress.jpg)
 
 ## What's here so far
@@ -21,6 +33,7 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | `src/room.js` | The first, straight-on version of the room (kept for comparison). |
 | `src/props.js` | Grace's things, each drawn around its own origin so it can be moved, resized or switched off. No brands or logos. |
 | `src/scene.js` | Puts one still together: paper, room, props and Grace. |
+| `index.html`, `page/` | The editor: preview, playback, settings and export. `page/vendor/mp4-muxer.js` is [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT), which packs the browser-encoded video into an MP4. |
 | `tools/still.mjs` | Renders a still of the current version. |
 | `tools/frames.mjs` | Draws every cut and stitches them into `sheets/intro.mp4`. |
 | `tools/render.mjs` | Renders a still of the first version. |
