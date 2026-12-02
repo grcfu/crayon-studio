@@ -366,7 +366,8 @@ ${page.over}
     parts.push(art.fill(ring, '#fffdf6', { opacity: 0.97 }));
     parts.push(art.outline(ring, { w: 2.4, maxLen: 200 }));
     parts.push(art.outline(circle(s.x, s.y, s.r - 12), { w: 1.3, maxLen: 200 }));
-    const ink = mix(C.woodDark, '#2f1f14', 0.4);
+    // the labels follow the title's colour, so the whole screen matches
+    const ink = titleColor || mix(C.woodDark, '#2f1f14', 0.4);
     if (!plan.videos.length) {
       tape(s.x - s.r * 0.72, s.y - s.r * 0.78, -38);
       tape(s.x + s.r * 0.74, s.y + s.r * 0.76, -32);
