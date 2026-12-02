@@ -49,11 +49,11 @@ const quad = (a0, b0, a1, b1, n = 6) =>
 /** The same patch wound the other way, which punches a hole. */
 const hole = (a0, b0, a1, b1) => quad(a0, b1, a1, b0, 4);
 
-export function set({ seed = 21, prefix = 'set', view = {}, colors = {}, frame = { width: 1920, height: 1080 } } = {}) {
+export function set({ seed = 21, prefix = 'set', view = {}, colors = {}, frame = { width: 1920, height: 1080 }, fills = true } = {}) {
   const C = { ...SET_COLORS, ...colors };
   const S = SET;
   const cam = stage({ corner: S.corner, seed, ...view });
-  const art = makeLoose({ prefix, seed, paper: C.paper, ink: C.pencil, lineWidth: 2.2, frame, slip: 3.4, wobble: 2.4 });
+  const art = makeLoose({ prefix, seed, paper: C.paper, ink: C.pencil, lineWidth: 2.2, frame, slip: 3.4, wobble: 2.4, fills });
   const { rand } = art;
   const out = [art.defs()];
   const put = (...p) => out.push(...p);

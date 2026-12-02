@@ -122,6 +122,7 @@ export function title(text, { typed, prefix = 't', colors = SET_COLORS, color } 
  *   episode the title across the top; typed limits how much of it has arrived
  *   hand    'loose' draws Grace with the same sketchy hand as the room, 'ink' with the firmer pen
  *   reach   her hand coming into the frame: { pose, at, size, angle, holding }
+ *   draft   what has not been coloured in yet: { set, grace, props: [names] }
  */
 export function still({
   look = 'after',
@@ -138,10 +139,19 @@ export function still({
   titleColor = null,
   screen = {},
   reach = null,
+  draft = {},
+  bare = false,
 } = {}) {
   const C = { ...SET_COLORS, ...colors };
+  if (bare) {
+    const page = paper(prefix, C);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FRAME.width} ${FRAME.height}" width="${FRAME.width}" height="${FRAME.height}">
+${page.under}
+${page.over}
+</svg>`;
+  }
   const PC = propColors(C);
-  const world = set({ seed, prefix: `${prefix}-set`, view: { ...VIEW, ...view }, colors, frame: FRAME });
+  const world = set({ seed, prefix: `${prefix}-set`, view: { ...VIEW, ...view }, colors, frame: FRAME, fills: !draft.set });
   const cam = world.cam;
   const page = paper(prefix, C);
   const parts = [page.under, world.svg];
@@ -154,7 +164,8 @@ export function still({
   Object.keys(PLACE).forEach((name, i) => {
     if (out[name] === false) return;
     const spot = PLACE[name];
-    const art = makeLoose({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.paper, ink: C.pencil, lineWidth: 2, frame: FRAME, slip: 2.2 });
+    const fills = !(draft.props || []).includes(name);
+    const art = makeLoose({ prefix: `${prefix}-${name}`, seed: seed + i * 17, paper: C.paper, ink: C.pencil, lineWidth: 2, frame: FRAME, slip: 2.2, fills });
     const plane = spot.on === 'sideWall' ? cam.side(spot.X) : cam.facing(spot.Z);
     const toPlane = spot.on === 'sideWall' ? (x, y) => [spot.Z + x * spot.cm, spot.Y - y * spot.cm] : (x, y) => [spot.X + x * spot.cm, spot.Y - y * spot.cm];
     const P = (d) => plane(warpPath(d, toPlane));
@@ -188,7 +199,7 @@ export function still({
         ...(graceColors || {}),
       },
       ...(hand === 'loose'
-        ? { kit: makeLoose, kitOptions: { ink: '#4a3328', lineWidth: 2.4, slip: 2, wobble: 1.5 } }
+        ? { kit: makeLoose, kitOptions: { ink: '#4a3328', lineWidth: 2.4, slip: 2, wobble: 1.5, fills: !draft.grace } }
         : {}),
     });
     parts.push(

@@ -20,6 +20,7 @@ export function makeLoose({
   frame = null,
   slip = 3,
   wobble = 2.2,
+  fills = true, // false draws the pencil lines only, before the colour goes in
 } = {}) {
   const rand = rng(seed * 6007 + 5);
   const id = (name) => `${prefix}-${name}`;
@@ -97,7 +98,7 @@ export function makeLoose({
 
     /** Flat colour with a wavering edge, sitting a little off its outline. */
     fill(d, color, { under = true, opacity = 1, overlay = '' } = {}) {
-      if (hidden(d)) return '';
+      if (!fills || hidden(d)) return '';
       const o = under ? opacity : opacity * 0.9;
       return slipped(d, `<g filter="url(#${id('edge')})"${o < 1 ? ` opacity="${o.toFixed(2)}"` : ''}>${bounds([d], 14)}<path d="${d}" fill="${color}"/>${overlay}</g>`);
     },
@@ -121,7 +122,7 @@ export function makeLoose({
 
     /** Hand-dabbed dots across a shape, no two quite the same. */
     dots(d, color, { size = 22, r = 3.2, opacity = 1 } = {}) {
-      if (hidden(d)) return '';
+      if (!fills || hidden(d)) return '';
       const b = box([d]);
       let body = '';
       let row = 0;
@@ -159,6 +160,7 @@ export function makeLoose({
     },
 
     flat(d, color, opacity = 1) {
+      if (!fills) return '';
       return `<path d="${d}" fill="${color}"${opacity < 1 ? ` opacity="${opacity}"` : ''}/>`;
     },
 
