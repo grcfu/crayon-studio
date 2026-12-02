@@ -10,12 +10,13 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | --- | --- |
 | `src/ink.js` | The ink-and-marker look: pen strokes that swell and taper, outlines made of separate strokes, marker strokes that deepen where they overlap, hatched shadows, crayon scribble, and a camera that redraws close-ups instead of enlarging them. |
 | `src/crayon.js` | Shared helpers (palette, colour mixing, shapes, dot and stripe patterns) and an earlier crayon look. |
-| `src/character.js` | Grace in two looks: `before` (pajamas, both hands lifting one last roller) and `after` (polka-dot dress, blowout finished, boba). |
+| `src/character.js` | Grace in three looks: `before` (pajamas, both hands lifting one last roller), `ready` (roller out, hands on hips) and `after` (polka-dot dress, blowout finished, boba). |
 | `src/loose.js` | A softer hand for the same drawings: thin, pale, wobbly lines that overshoot their corners, with flat colour that lands a little off them. |
 | `src/stage.js` | A small perspective camera, so the room can be seen from an angle. The room is measured in centimetres. |
 | `src/set.js` | The room drawn with that softer hand: cream, butter, honey and warm wood, and no navy anywhere. |
 | `src/still.js` | Puts a finished still together, and types the episode title across the top. |
 | `src/frames.js` | The intro as a list of cuts: what each still shows and how long it is held. |
+| `src/hand.js` | Her hand coming into the frame to take the dress off the screen, and the dress on its hanger. |
 | `src/type.js` | DM Sans measured, so text can be laid out without a browser. |
 | `src/room.js` | The first, straight-on version of the room (kept for comparison). |
 | `src/props.js` | Grace's things, each drawn around its own origin so it can be moved, resized or switched off. No brands or logos. |
@@ -25,7 +26,7 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 | `tools/render.mjs` | Renders a still of the first version. |
 | `fonts/DMSans-Bold.ttf` | The one font, for CapCut and anywhere else. |
 | `tools/character-sheet.mjs` | Builds the character sheet in `sheets/`. |
-| `sheets/intro.mp4` | The intro so far: 36 cuts, 7.7 seconds, 1080p. |
+| `sheets/intro.mp4` | The intro so far: 45 cuts, 9.5 seconds, 1080p. |
 | `sheets/room-v2-dress.jpg`, `room-v2-pajamas.jpg` | The current version, both looks. |
 | `sheets/room-before.jpg`, `room-after.jpg`, `room-closeup.jpg` | The first version, for comparison. |
 | `sheets/character.png`, `character-closeup.png` | Grace on her own. |
