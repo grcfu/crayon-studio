@@ -2,6 +2,7 @@
 // Grace, drawn in ink and marker on a 400-wide board.
 //
 //   look: 'before' = pajamas, both hands lifting one last roller above her hair
+//         'ready'  = pajamas, roller out, blowout finished, hands on hips
 //         'after'  = navy polka-dot dress, blowout finished, boba in hand
 //
 // Everything is plain path data, so any colour can be swapped (see `colors`)
@@ -166,6 +167,17 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
     body.push(art.line('M 153 439 C 180 447 220 447 247 439', trim));
     body.push(art.outline('M 216 298 L 236 298 L 235 318 Q 226 322 217 318 Z', { w: 1.4 }), art.line('M 216 302 L 236 302', trim));
     for (const y of [272, 314, 356, 398]) body.push(art.flat(circle(200, y, 3.1), C.pajamaTrim));
+
+    if (look === 'ready') {
+      // the roller is out: both hands drop to her hips, with a short sleeve each
+      const sleeveDown = 'M 161 207 C 150 209 141 214 136 221 C 130 246 124 270 118 292 L 151 300 C 157 270 161 240 161 207 Z';
+      for (const m of [(d) => d, mirror]) {
+        body.push(arm(m(armOnHip)));
+        body.push(art.line(m('M 166 410 L 177 425'), { w: 1.2, color: softInk }), art.line(m('M 160 416 L 169 429'), { w: 1.2, color: softInk }));
+        body.push(art.shape(m(sleeveDown), C.pajama, { overlay: stripes.overlay(m(sleeveDown)), tint: 0.3 }));
+        body.push(art.line(m('M 118 292 L 151 300'), { color: C.pajamaTrim, w: 2.2, taper: 'none' }));
+      }
+    }
   }
 
   // ---------- face ----------
@@ -277,7 +289,7 @@ export function character({ look = 'after', seed = 4, prefix = 'grace', colors =
       const f = `M 314 ${top} L ${tip + 5} ${top} Q ${tip} ${top} ${tip} ${y} Q ${tip} ${bot} ${tip + 5} ${bot} L 314 ${bot}`;
       front.push(art.shape(`${f} Z`, C.skin, { lineD: f, lw: 1.7 }));
     }
-  } else {
+  } else if (look === 'before') {
     // ---------- one last roller, lifted just above her hair ----------
     // a section of hair is pulled up towards it
     front.push(art.fill('M 176 30 C 184 16 190 6 192 -4 L 210 -4 C 212 6 216 16 224 30 Z', C.hair, { tint: 0.22 }));
