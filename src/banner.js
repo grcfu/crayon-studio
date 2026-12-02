@@ -7,9 +7,11 @@
 
 import { mix } from './crayon.js';
 import { makeLoose } from './loose.js';
+import { makeInk } from './ink.js';
 import { character, BOARD } from './character.js';
 import { SET_COLORS } from './set.js';
-import { FONT, fitText, textWidth, escapeXml } from './type.js';
+import { FONT } from './type.js';
+import { lettering, letteringWidth } from './lettering.js';
 
 export const BANNER = { width: 2560, height: 1440, safe: { x: 507, y: 508, w: 1546, h: 424 } };
 
@@ -25,17 +27,7 @@ export function banner({ name = 'grace fu', seed = 5, graceColors = {}, pattern 
   const dress = graceColors.dress || '#1f2b4d';
   const parts = [`<rect width="${W}" height="${H}" fill="${C.paper}"/>`, art.defs()];
 
-  // ---- soft butter clouds behind everything, drifting out past the safe area
-  for (const [x, y, rx, ry, col, o] of [
-    [430, 1130, 520, 300, C.butter, 0.4],
-    [2200, 300, 540, 330, C.butter, 0.35],
-    [1280, 720, 760, 330, mix(C.butter, C.paper, 0.55), 0.5],
-    [150, 260, 380, 260, mix(C.honey, C.paper, 0.6), 0.35],
-  ]) {
-    parts.push(art.fill(`M ${x - rx} ${y} C ${x - rx} ${y - ry} ${x + rx} ${y - ry} ${x + rx} ${y} C ${x + rx} ${y + ry} ${x - rx} ${y + ry} ${x - rx} ${y} Z`, col, { opacity: o }));
-  }
-
-  // ---- quiet pencil doodles for the TV crop, kept off the middle
+  // ---- little pencil doodles, drawn on demand
   const doodle = (x, y, k, kind, color = C.pencil, o = 0.6) => {
     const m = (d) => d.replace(/(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/g, (_, a, b) => `${(x + parseFloat(a) * k).toFixed(1)} ${(y + parseFloat(b) * k).toFixed(1)}`);
     if (kind === 'heart') {
@@ -50,31 +42,77 @@ export function banner({ name = 'grace fu', seed = 5, graceColors = {}, pattern 
       parts.push(art.fill(cup, mix(C.honey, C.paper, 0.5), { opacity: o }), art.outline(cup, { w: 1.5 }));
       parts.push(art.line(m('M 1 -8 L 3 -14'), { w: 2, color: C.pencil, taper: 'none', opacity: o }));
       for (const [px, py] of [[-2, 4], [2, 4.5], [0, 2]]) {
-        const [ax, ay] = [x + px * k, y + py * k];
-        parts.push(`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${(1.3 * k).toFixed(1)}" fill="${C.woodDark}" opacity="${o}"/>`);
+        parts.push(`<circle cx="${(x + px * k).toFixed(1)}" cy="${(y + py * k).toFixed(1)}" r="${(1.3 * k).toFixed(1)}" fill="${C.woodDark}" opacity="${o}"/>`);
       }
     } else if (kind === 'bow') {
       const d = m('M 0 0 C -8 -7 -12 -2 -9 3 C -7 6 -2 4 0 1 C 2 4 7 6 9 3 C 12 -2 8 -7 0 0 Z');
       parts.push(art.fill(d, color, { opacity: Math.min(1, o * 1.2) }), art.outline(d, { w: 1.5 }));
     }
   };
-  const spots = [
-    [150, 640, 3.6, 'heart', dress], [330, 180, 3.2, 'star'], [720, 320, 3.8, 'boba'], [1070, 165, 3.2, 'spiral'],
-    [1510, 290, 3.8, 'heart', dress], [1910, 160, 3.4, 'star'], [2300, 640, 4, 'bow', dress], [2420, 1070, 3.4, 'heart', dress],
-    [2090, 1250, 3.5, 'spiral'], [1630, 1300, 3.6, 'star'], [1150, 1270, 3.8, 'boba'], [640, 1240, 3.6, 'bow', dress],
-    [285, 960, 3.2, 'star'], [2465, 265, 3.3, 'spiral'], [460, 420, 3, 'heart', dress], [1850, 1120, 3, 'heart', dress],
-  ];
-  for (const [x, y, k, kind, col] of spots) doodle(x, y, k * (0.9 + rand() * 0.25), kind, col);
 
-  // ---- her name, big, inside the phone-safe middle
+  // ---- the sheet is coloured in with marker, the way the room's wall was
+  const ink = makeInk({ prefix: 'bni', seed: seed + 11, paper: C.paper, lineWidth: 2 });
+  parts.push(ink.defs());
+  parts.push(ink.marker('M -30 -30 L 2590 -30 L 2590 1470 L -30 1470 Z', mix(C.butter, C.paper, 0.16), { angle: 86, band: 110, tint: 0.2, opacity: 0.6, deepen: 0.35 }));
+
+  // a painted cream band through the middle, where the name will sit
+  const wave = (y, amp) => {
+    let d = `M -30 ${y}`;
+    for (let x = 130; x <= 2590; x += 160) d += ` L ${x} ${(y + Math.sin(x / 240 + y) * amp).toFixed(1)}`;
+    return d;
+  };
+  const bandD = `${wave(452, 9)} L 2590 988 L -30 992 Z`;
+  parts.push(ink.marker(bandD, '#fcf7e8', { angle: 2, band: 72, tint: 0.08, opacity: 0.95, deepen: 0.1 }));
+  parts.push(art.line(wave(452, 9), { w: 2.2, opacity: 0.5 }));
+  parts.push(art.line(wave(989, 9), { w: 2.2, opacity: 0.5 }));
+
+  // a few little doodles inside the strip that desktop screens show,
+  // just outside the phone-safe middle, so the wide view is not bare cream
+  const stripSpots = [
+    [180, 660, 3, 'heart', dress], [350, 830, 2.8, 'boba'], [80, 560, 2.6, 'star'],
+    [2290, 640, 3, 'heart', dress], [2460, 830, 2.8, 'star'], [2210, 880, 2.8, 'bow', dress],
+  ];
+
+  // bunting swinging across the top, like the room's pinboard ribbon
+  const sag = (x0, x1, dip) => [x0, 130, (x0 + x1) / 2 - 40, 130 + dip, (x0 + x1) / 2 + 40, 130 + dip, x1, 122];
+  const flagColours = [C.woodDeep, '#fcf7e8', C.honey, mix(C.butter, C.honey, 0.4)];
+  let flag = 0;
+  for (const run of [sag(-40, 1280, 100), sag(1280, 2600, 108)]) {
+    const [x0, y0, cx1, cy1, cx2, cy2, x1, y1] = run;
+    parts.push(art.line(`M ${x0} ${y0} C ${cx1} ${cy1} ${cx2} ${cy2} ${x1} ${y1}`, { w: 2.6, opacity: 0.85 }));
+    for (let t = 0.1; t < 0.95; t += 0.158) {
+      const u = 1 - t;
+      const px = u * u * u * x0 + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * x1;
+      const py = u * u * u * y0 + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * y1;
+      const wobble = (rand() - 0.5) * 10;
+      const d = `M ${(px - 44).toFixed(1)} ${py.toFixed(1)} L ${(px + 44).toFixed(1)} ${(py - 2).toFixed(1)} L ${(px + wobble).toFixed(1)} ${(py + 102).toFixed(1)} Z`;
+      const col = flagColours[flag++ % flagColours.length];
+      parts.push(art.fill(d, col, { opacity: col === C.woodDeep ? 0.9 : 0.96 }), art.outline(d, { w: 1.8 }));
+      if (col === C.woodDeep) parts.push(ink.dots(d, '#fcf7e8', { size: 26, r: 3.4 }));
+    }
+  }
+
+  // big soft dots dabbed along the bottom, and a few little doodles between
+  parts.push(ink.dots('M -30 1060 L 2590 1052 L 2590 1470 L -30 1470 Z', '#fcf7e8', { size: 300, r: 34, opacity: 0.75 }));
+  const spots = [
+    [210, 310, 3.4, 'heart', dress], [700, 280, 3.4, 'boba'], [1560, 300, 3.2, 'star'], [2130, 268, 3.6, 'heart', dress],
+    [330, 1140, 3.2, 'star'], [1050, 1180, 3.4, 'heart', dress], [1780, 1150, 3.6, 'boba'], [2400, 1210, 3.2, 'spiral'],
+    [2480, 330, 3.2, 'bow', dress], [90, 1300, 3.4, 'bow', dress],
+  ];
+  for (const [x, y, k, kind, col] of [...spots, ...stripSpots]) doodle(x, y, k * (0.9 + rand() * 0.25), kind, col);
+
+  // ---- her name, hand-lettered, inside the phone-safe middle
   const text = (name || 'grace fu').toLowerCase();
   const nameInk = nameColor || mix(C.woodDark, '#2f1f14', 0.45);
-  const size = fitText(text, Math.min(980, safe.w - (side === 'left' ? 660 : 560)), 275);
+  const em = letteringWidth(text) || 100;
+  const size = Math.min(265, (Math.min(1000, safe.w - (side === 'left' ? 660 : 560)) * 100) / em);
   const nx = side === 'left' ? safe.x + 475 : safe.x + 55;
-  const ny = safe.y + safe.h / 2 + size * 0.33;
-  parts.push(`<text x="${nx}" y="${ny.toFixed(1)}" font-family="${FONT}" font-weight="700" font-size="${size.toFixed(1)}" fill="${nameInk}">${escapeXml(text)}</text>`);
-  const w = textWidth(text, size);
-  parts.push(art.line(`M ${nx - 8} ${ny + size * 0.24} L ${nx + w + 10} ${ny + size * 0.24 + 5}`, { w: 7, color: dress, opacity: 0.75 }));
+  const ny = safe.y + safe.h / 2 + size * 0.36;
+  parts.push(lettering(art, text, nx, ny, size, { color: nameInk, weight: 0.155 }));
+  const w = (em * size) / 100;
+  const uy = ny + size * 0.24;
+  parts.push(art.line(`M ${nx - 8} ${uy} Q ${nx + w * 0.45} ${uy + 14} ${nx + w + 10} ${uy - 2}`, { w: 7, color: dress, opacity: 0.75 }));
+  parts.push(art.line(`M ${nx + 30} ${uy + 16} Q ${nx + w * 0.5} ${uy + 26} ${nx + w - 40} ${uy + 14}`, { w: 3.4, color: dress, opacity: 0.5 }));
   // a heart and a boba between her name and herself, in the dress's colour
   doodle(nx + w + 78, ny - size * 0.34, 5.6, 'heart', dress, 1);
   doodle(nx + w + 200, ny - size * 0.1, 4.6, 'boba', dress, 0.95);
