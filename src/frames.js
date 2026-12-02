@@ -35,24 +35,24 @@ export function frames({ episode = 'a day in my life', name = NAME } = {}) {
 
   // 1. the drawing draws itself: paper, then everything in pencil, then colour
   add(0.2, { bare: true });
-  add(0.34, { look: 'before', show: { ...props }, draft: { set: true, grace: true, props: ['pinboard'] }, screen: blank });
-  add(0.3, { look: 'before', show: { ...props }, screen: blank });
+  add(0.34, { look: 'before', show: { ...props }, draft: { set: true, grace: true, props: ['pinboard'] }, screen: blank, sfx: ['scribble'] });
+  add(0.3, { look: 'before', show: { ...props }, screen: blank, sfx: ['wash'] });
 
   // 2. her things arrive, all at once, drawn and then coloured
   const arriving = Object.keys(NOTHING);
   for (const n of arriving) delete props[n];
-  add(0.24, { look: 'before', show: { ...props }, draft: { props: arriving }, screen: blank });
-  add(0.28, { look: 'before', show: { ...props }, screen: blank });
+  add(0.24, { look: 'before', show: { ...props }, draft: { props: arriving }, screen: blank, sfx: ['scribble'] });
+  add(0.28, { look: 'before', show: { ...props }, screen: blank, sfx: ['props'] });
 
   // 3. push in: her and the desk, then close on her
   add(0.24, { look: 'before', show: { ...props }, view: VIEWS.medium, seed: 36, screen: blank });
   her(0.26, { look: 'before' });
 
   // 4. the roller is pulled out, and her hair comes down
-  her(0.15, { look: 'before', stage: 1 });
-  her(0.15, { look: 'before', stage: 2 });
-  her(0.18, { look: 'ready', curl: true });
-  her(0.26, { look: 'ready' });
+  her(0.15, { look: 'before', stage: 1, sfx: ['pull'] });
+  her(0.15, { look: 'before', stage: 2, sfx: ['pull2'] });
+  her(0.18, { look: 'ready', curl: true, sfx: ['boing'] });
+  her(0.26, { look: 'ready', sfx: ['settle'] });
 
   // 5. across to the desk, so it is clear where we are going, then the screen
   add(0.24, { look: 'ready', show: { ...props }, view: VIEWS.mid, seed: 47, screen: blank });
@@ -73,31 +73,32 @@ export function frames({ episode = 'a day in my life', name = NAME } = {}) {
       view: VIEWS.screen,
       seed: 54,
       screen: { name: name.slice(0, count), caret: !last, picked: null, cursor: fromEnd < 3 ? climb[2 - fromEnd] : null },
+      sfx: ['key2'],
     });
   });
 
   // 7. and clicks
   const at = (cursor, extra) => ({ look: 'ready', show: { ...props }, view: VIEWS.screen, seed: 54, screen: { name, picked: null, cursor, ...extra } });
-  add(0.11, at([6, -86], { squish: 1 }));
-  add(0.34, at([6, -86], { subscribed: true }));
+  add(0.11, { ...at([6, -86], { squish: 1 }), sfx: ['click'] });
+  add(0.34, { ...at([6, -86], { subscribed: true }), sfx: ['chime'] });
 
   // 8. she picks what to wear, then takes it off the screen
   const on = (screen, extra) => ({ look: 'ready', show: { ...props }, view: VIEWS.screen, seed: 54, screen, ...extra });
   add(0.26, on({ name, subscribed: true, cursor: [-16, -62] }));
-  add(0.26, on(page({ cursor: [-16, -62] })));
+  add(0.26, { ...on(page({ cursor: [-16, -62] })), sfx: ['tick'] });
   add(0.24, on(page(), { reach: { pose: 'reach', at: 'card', size: 760, angle: -30 } }));
   add(0.14, on(page(), { reach: { pose: 'pinch', at: 'card', size: 760, angle: -30 } }));
-  add(0.28, on(page({ taken: true }), { reach: { pose: 'pinch', at: [1340, 420], size: 760, angle: -30, holding: 'card' } }));
+  add(0.28, { ...on(page({ taken: true }), { reach: { pose: 'pinch', at: [1340, 420], size: 760, angle: -30, holding: 'card' } }), sfx: ['pluck'] });
   // and there it is, full size, on a hanger
-  add(0.45, { look: 'none', show: { ...props }, view: VIEWS.mid, seed: 47, reach: { pose: 'pinch', at: [1150, 96], size: 600, angle: -16, holding: 'dress' } });
+  add(0.45, { look: 'none', show: { ...props }, view: VIEWS.mid, seed: 47, reach: { pose: 'pinch', at: [1150, 96], size: 600, angle: -16, holding: 'dress' }, sfx: ['tok'] });
 
   // 9. back out, and she is wearing it
   const done = page({ subscribed: true, taken: true });
-  add(0.4, { look: 'after', show: { ...props }, screen: done });
+  add(0.4, { look: 'after', show: { ...props }, screen: done, sfx: ['sparkle'] });
 
   // 10. the episode title types across the top
   for (let i = 2; i <= episode.length; i += 2) {
-    add(0.075, { look: 'after', show: { ...props }, screen: done, episode, typed: i });
+    add(0.075, { look: 'after', show: { ...props }, screen: done, episode, typed: i, sfx: ['key2'] });
   }
   add(0.7, { look: 'after', show: { ...props }, screen: done, episode });
   return cuts;

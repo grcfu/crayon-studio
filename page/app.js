@@ -4,6 +4,7 @@
 
 import { still, FRAME } from '../src/still.js';
 import { frames } from '../src/frames.js';
+import { GROUPS, defaultSound, trigger, renderMix, toWav } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,7 +29,9 @@ const state = {
   pattern: 'dots',
   pajama: '',
   show: Object.fromEntries(Object.keys(PROP_NAMES).map((k) => [k, true])),
+  sound: defaultSound(),
 };
+const music = { buffer: null, name: '', volume: 0.6, on: true };
 
 /** Every cut of the intro, with the settings folded in. */
 function cutList() {
@@ -85,7 +88,7 @@ async function rebuild() {
   bar.classList.remove('hidden');
   try {
     const list = cutList();
-    cuts = list.map((c) => ({ hold: c.hold, key: JSON.stringify(c) }));
+    cuts = list.map((c) => ({ hold: c.hold, sfx: c.sfx, key: JSON.stringify(c) }));
     buildTimeline();
     const kept = new Map();
     for (let i = 0; i < list.length; i++) {
@@ -112,6 +115,32 @@ async function rebuild() {
 
 // ---------------------------------------------------------------- playback
 const ctx = $('preview').getContext('2d');
+
+// ---- the speaker: one audio context, woken by the first press of play
+let actx = null;
+function audio() {
+  if (!actx) actx = new AudioContext();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+let lastFired = -1;
+let musicNode = null;
+function startMusic(at) {
+  stopMusic();
+  if (!state.sound.on || !music.on || !music.buffer || at >= music.buffer.duration) return;
+  const a = audio();
+  musicNode = a.createBufferSource();
+  musicNode.buffer = music.buffer;
+  const g = a.createGain();
+  g.gain.value = music.volume * state.sound.master;
+  musicNode.connect(g);
+  g.connect(a.destination);
+  musicNode.start(0, at);
+}
+function stopMusic() {
+  try { if (musicNode) musicNode.stop(); } catch {}
+  musicNode = null;
+}
 let cut = 0;
 let total = 0;
 let playing = false;
@@ -134,6 +163,13 @@ function cutAt(t) {
 
 function draw(i) {
   cut = Math.max(0, Math.min(i, cuts.length - 1));
+  if (playing && cut !== lastFired) {
+    lastFired = cut;
+    if (state.sound.on && cuts[cut]?.sfx) {
+      const a = audio();
+      for (const name of cuts[cut].sfx) trigger(a, a.destination, name, a.currentTime + 0.01, state.sound);
+    }
+  }
   const canvas = cache.get(cuts[cut]?.key);
   if (canvas) ctx.drawImage(canvas, 0, 0);
   $('clock').textContent = `${clock.toFixed(1)}s / ${total.toFixed(1)}s`;
@@ -150,6 +186,7 @@ function tick(now) {
   if (clock >= total) {
     clock = total;
     playing = false;
+    stopMusic();
     $('play').textContent = 'replay';
   }
   draw(cutAt(clock));
@@ -160,10 +197,14 @@ function play() {
   if (building) return;
   if (playing) {
     playing = false;
+    stopMusic();
     $('play').textContent = 'play';
     return;
   }
   if (clock >= total - 0.01) clock = 0;
+  lastFired = clock === 0 ? -1 : cutAt(clock);
+  audio();
+  startMusic(clock);
   playing = true;
   $('play').textContent = 'pause';
   lastTick = performance.now();
@@ -172,6 +213,7 @@ function play() {
 
 function seekCut(i) {
   playing = false;
+  stopMusic();
   $('play').textContent = 'play';
   clock = startOf(Math.max(0, Math.min(i, cuts.length - 1)));
   draw(cutAt(clock));
@@ -244,6 +286,85 @@ for (const [key, label] of Object.entries(PROP_NAMES)) {
   $('props').appendChild(wrap);
 }
 
+// ------------------------------------------------------------ sound panel
+const DEMO = { drawing: 'scribble', pops: 'props', roller: 'boing', typing: 'key2', subscribe: 'chime', grab: 'pluck', reveal: 'sparkle' };
+{
+  const panel = $('soundpanel');
+  const master = document.createElement('div');
+  master.className = 'fxrow';
+  master.innerHTML = `<input type="checkbox" checked title="sounds while playing"><span class="name">sounds while playing</span><input type="range" min="0" max="1" step="0.05" value="${state.sound.master}" title="master volume">`;
+  master.children[0].onchange = (e) => (state.sound.on = e.target.checked);
+  master.children[2].oninput = (e) => (state.sound.master = Number(e.target.value));
+  panel.appendChild(master);
+
+  for (const [key, group] of Object.entries(GROUPS)) {
+    const fx = state.sound.fx[key];
+    const row = document.createElement('div');
+    row.className = 'fxrow';
+    const tickbox = document.createElement('input');
+    tickbox.type = 'checkbox';
+    tickbox.checked = true;
+    tickbox.onchange = () => (fx.on = tickbox.checked);
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = group.label;
+    row.append(tickbox, name);
+    if (group.variants) {
+      const dots = document.createElement('span');
+      dots.className = 'vdots';
+      group.variants.forEach((label, v) => {
+        const dot = document.createElement('button');
+        dot.className = 'vdot' + (v === 0 ? ' on' : '');
+        dot.title = label;
+        dot.onclick = () => {
+          fx.variant = v;
+          dots.querySelectorAll('.vdot').forEach((d, k) => d.classList.toggle('on', k === v));
+          hear(key);
+        };
+        dots.appendChild(dot);
+      });
+      row.appendChild(dots);
+    }
+    const vol = document.createElement('input');
+    vol.type = 'range';
+    vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = fx.volume;
+    vol.title = 'volume';
+    vol.oninput = () => (fx.volume = Number(vol.value));
+    const demo = document.createElement('button');
+    demo.className = 'mini';
+    demo.textContent = '▸';
+    demo.title = 'hear it';
+    demo.onclick = () => hear(key);
+    row.append(vol, demo);
+    panel.appendChild(row);
+  }
+  function hear(key) {
+    const a = audio();
+    trigger(a, a.destination, DEMO[key], a.currentTime + 0.02, { ...state.sound, on: true, fx: { ...state.sound.fx, [key]: { ...state.sound.fx[key], on: true } } });
+  }
+}
+
+$('musicfile').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    music.buffer = await audio().decodeAudioData(await file.arrayBuffer());
+    music.name = file.name;
+    music.on = true;
+    $('musicname').textContent = file.name;
+    $('musicrow').hidden = false;
+  } catch {
+    $('musicname').textContent = 'could not read that file';
+    $('musicrow').hidden = false;
+  }
+};
+$('musicvol').oninput = (e) => (music.volume = Number(e.target.value));
+$('musicx').onclick = () => {
+  music.buffer = null;
+  $('musicrow').hidden = true;
+  $('musicfile').value = '';
+};
+
 // ----------------------------------------------------------------- export
 function save(blob, filename) {
   const a = document.createElement('a');
@@ -272,9 +393,23 @@ async function exportMp4(scale) {
     const W = FRAME.width * scale;
     const H = FRAME.height * scale;
     const fps = 25;
+    const list = cutList();
+    const seconds = list.reduce((s, c) => s + c.hold, 0);
+
+    // the soundtrack first, so the muxer knows whether an audio track is coming
+    const AAC = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 192_000 };
+    let soundtrack = null;
+    let aacOk = false;
+    if ($('withsound').checked) {
+      $('exporting-text').textContent = 'mixing the sound…';
+      soundtrack = await renderMix(list, { ...state.sound, on: true }, music, seconds);
+      if ('AudioEncoder' in window) aacOk = (await AudioEncoder.isConfigSupported(AAC)).supported;
+    }
+
     const muxer = new Mp4Muxer.Muxer({
       target: new Mp4Muxer.ArrayBufferTarget(),
       video: { codec: 'avc', width: W, height: H },
+      ...(soundtrack && aacOk ? { audio: { codec: 'aac', sampleRate: 48000, numberOfChannels: 2 } } : {}),
       fastStart: 'in-memory',
     });
     let bad = null;
@@ -289,7 +424,6 @@ async function exportMp4(scale) {
       bitrate: 10_000_000 * scale,
       framerate: fps,
     });
-    const list = cutList();
     let time = 0;
     let frame = 0;
     for (let i = 0; i < list.length; i++) {
@@ -308,12 +442,46 @@ async function exportMp4(scale) {
       if (encoder.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 50));
       if (bad) throw bad;
     }
+    await encoder.flush();
+
+    if (soundtrack && aacOk) {
+      $('exporting-text').textContent = 'laying the sound in…';
+      $('exporting-bar').style.setProperty('--p', '94%');
+      let soundBad = null;
+      const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => (soundBad = e) });
+      aenc.configure(AAC);
+      const limit = Math.min(soundtrack.length, Math.ceil((seconds + 0.3) * 48000));
+      const step = 9600;
+      const planar = new Float32Array(step * 2);
+      for (let off = 0; off < limit; off += step) {
+        const n = Math.min(step, limit - off);
+        for (let c = 0; c < 2; c++) planar.set(soundtrack.getChannelData(c).subarray(off, off + n), c * n);
+        const data = new AudioData({
+          format: 'f32-planar',
+          sampleRate: 48000,
+          numberOfFrames: n,
+          numberOfChannels: 2,
+          timestamp: Math.round((off / 48000) * 1e6),
+          data: planar.subarray(0, n * 2),
+        });
+        aenc.encode(data);
+        data.close();
+      }
+      await aenc.flush();
+      if (soundBad) throw soundBad;
+    }
+
     $('exporting-text').textContent = 'packing the file…';
     $('exporting-bar').style.setProperty('--p', '97%');
-    await encoder.flush();
     muxer.finalize();
     save(new Blob([muxer.target.buffer], { type: 'video/mp4' }), scale > 1 ? 'grace-intro-4k.mp4' : 'grace-intro-1080p.mp4');
-    $('exporting-text').textContent = 'done! check your downloads.';
+    if (soundtrack && !aacOk) {
+      // this browser has no AAC packer: hand the soundtrack over separately
+      save(toWav(soundtrack), 'grace-intro-sound.wav');
+      $('exporting-text').textContent = 'this browser could not pack sound into the mp4, so the soundtrack came along as a wav — drop both into capcut together.';
+    } else {
+      $('exporting-text').textContent = 'done! check your downloads.';
+    }
   } catch (err) {
     $('exporting-text').textContent = `that didn't work: ${err.message}`;
   } finally {

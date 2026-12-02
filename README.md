@@ -4,7 +4,9 @@ Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon charact
 
 ## The editor
 
-`index.html` is a little editor for the intro. It draws every cut right in the browser, plays them, and lets the episode title, channel name, title colour, dress colour and pattern, pajama colour and props be changed — then downloads the result as an H.264 MP4 (1080p or 4K) that CapCut and iMovie accept, or any single cut as a PNG.
+`index.html` is a little editor for the intro. It draws every cut right in the browser, plays them with sound, and lets the episode title, channel name, title colour, dress colour and pattern (polka dots, stripes, hearts, flowers, gingham or plain), pajama colour and props be changed — then downloads the result as an H.264 MP4 (1080p or 4K) that CapCut and iMovie accept, or any single cut as a PNG.
+
+Every sound is synthesised from scratch in `page/sound.js` — pencil scratches as the drawing arrives, pops for the props, a stretch and a boing for the roller, typewriter clicks, a click and chime on subscribe, a pluck when the dress comes off the screen and a sparkle on the reveal — so nothing in the intro can ever get a copyright claim. Each one has a volume, an on-off switch and, for the big ones, a few variants; your own audio can sit underneath. Export bakes the mix into the MP4 (or hands it over as a WAV where a browser cannot pack AAC), and the "include the sound" box turns it all off for a silent file.
 
 Run it locally with any static server, for example:
 
