@@ -25,6 +25,8 @@ inked with `strokeShape`, so it swells and tapers like every other line.
 - The type is the fixed part. Font, sizes, colours and the outline never change,
   so the set looks like one channel. Only the words and their position move.
 - Compose at 2560x1440, send out at 1280x720. That is what keeps type crisp.
+- Saved thumbnails live in IndexedDB (`page/vault.js`), photos and cut-outs and
+  all, so opening an old one never downloads the model again. Still local only.
 
 ## Working with Grace
 

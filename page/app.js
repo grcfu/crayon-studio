@@ -8,6 +8,7 @@ import { GROUPS, defaultSound, trigger, renderMix, toWav } from './sound.js';
 import { banner, BANNER } from '../src/banner.js';
 import { drawThumb, THUMB, LAYOUTS, PALETTES, contrastBehind, readContrast, coveredWarnings, toOutput, encode } from '../src/thumb.js';
 import { cutOut, readImage, toCanvas, traceAlpha } from './cutout.js';
+import * as vault from './vault.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1129,3 +1130,185 @@ if ($('taddchip')) {
   };
 }
 buildStickers();
+
+// ---- saved thumbnails
+// A thumbnail is saved with its photographs and with any cut-outs already made
+// from them, so opening an old one is instant and never needs the model again.
+// Duplicating one is how a series gets made: open last month's, swap the photo,
+// change three words.
+
+/** Turn the live state into something that can be written to the shelf. */
+async function packThumb() {
+  const t = state.thumb;
+  const asBlob = (canvas, type, q) => new Promise((done) => canvas.toBlob(done, type, q));
+  const layers = [];
+  for (const layer of t.layers) {
+    layers.push({
+      name: layer.name,
+      x: layer.x,
+      y: layer.y,
+      scale: layer.scale,
+      cut: layer.cut,
+      outline: layer.outline,
+      hidden: layer.hidden,
+      seed: layer.seed,
+      file: layer.file || null,
+      // keep the cut-out itself, so it never has to be worked out twice
+      cutPng: layer.cutImage ? await asBlob(layer.cutImage, 'image/png') : null,
+    });
+  }
+  drawThumb(wctx, thumbState({ guides: false }), { guides: false });
+  const preview = await asBlob(toOutput(work, { width: 480, height: 270 }), 'image/jpeg', 0.8);
+  return {
+    id: `t${Date.now()}${Math.floor(Math.random() * 1000)}`,
+    name: (t.main || 'untitled').slice(0, 60),
+    savedAt: Date.now(),
+    preview,
+    words: {
+      main: t.main, accent: t.accent, stickers: t.stickers,
+      layout: t.layout, palette: t.palette, scrim: t.scrim, edge: t.edge,
+      weight: t.weight, leading: t.leading, tilt: t.tilt,
+      stickerEdge: t.stickerEdge, nudge: t.nudge,
+    },
+    layers,
+  };
+}
+
+/** Put a saved thumbnail back on screen. */
+async function unpackThumb(record, { fresh = false } = {}) {
+  const t = state.thumb;
+  Object.assign(t, JSON.parse(JSON.stringify(record.words)));
+  t.layers = [];
+  for (const saved of record.layers) {
+    const layer = {
+      id: `L${++layerId}`,
+      name: saved.name,
+      file: saved.file,
+      image: saved.file ? await readImage(saved.file) : null,
+      cutImage: null,
+      contour: null,
+      cut: saved.cut,
+      outline: saved.outline,
+      hidden: saved.hidden,
+      x: saved.x,
+      y: saved.y,
+      scale: saved.scale,
+      seed: saved.seed,
+    };
+    if (saved.cutPng) {
+      const cut = await readImage(saved.cutPng);
+      layer.cutImage = toCanvas(cut);
+      layer.contour = traceAlpha(layer.cutImage, {
+        step: Math.max(2, Math.round(layer.cutImage.width / 400)),
+        minRun: 30,
+      });
+    }
+    if (!layer.image && layer.cutImage) layer.image = await readImage(saved.cutPng);
+    t.layers.push(layer);
+  }
+  openedThumb = fresh ? null : record.id;
+  syncThumbControls();
+  buildLayers();
+  buildStickers();
+  drawThumbnail();
+}
+
+let openedThumb = null;
+
+/** Push the loaded values back into the panel's controls. */
+function syncThumbControls() {
+  const t = state.thumb;
+  const set = (id, value) => { if ($(id)) $(id).value = value; };
+  set('tmain', t.main);
+  set('taccent', t.accent);
+  set('tweight', t.weight);
+  set('tleading', t.leading);
+  set('ttilt', t.tilt);
+  if ($('tscrim')) $('tscrim').checked = !!t.scrim;
+  if ($('tstickeredge')) $('tstickeredge').checked = !!t.stickerEdge;
+  for (const [box, value] of [['tlayout', t.layout], ['tpalette', t.palette], ['tedge', t.edge]]) {
+    if (!$(box)) continue;
+    $(box).querySelectorAll('.choice').forEach((b) => b.classList.toggle('on', b.dataset.v === value));
+  }
+}
+
+/** Draw the shelf of everything saved so far. */
+async function buildVault() {
+  const box = $('tvault');
+  if (!box) return;
+  let rows = [];
+  try {
+    rows = await vault.all();
+  } catch (err) {
+    box.innerHTML = `<p class="hint">couldn't open the saved thumbnails: ${String(err.message || err)}</p>`;
+    return;
+  }
+  box.innerHTML = '';
+  if (!rows.length) {
+    box.innerHTML = '<p class="hint">nothing saved yet.</p>';
+    return;
+  }
+  for (const row of rows) {
+    const card = document.createElement('div');
+    card.className = 'saved';
+    card.innerHTML = `
+      <img alt="">
+      <div class="nm"></div>
+      <div class="when"></div>
+      <div class="acts">
+        <button class="mini open">open</button>
+        <button class="mini copy">copy</button>
+        <button class="mini kill">×</button>
+      </div>`;
+    card.querySelector('.nm').textContent = row.name;
+    const when = new Date(row.savedAt);
+    card.querySelector('.when').textContent = when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    if (row.preview) card.querySelector('img').src = URL.createObjectURL(row.preview);
+    card.querySelector('.open').onclick = () => unpackThumb(row);
+    card.querySelector('.copy').onclick = async () => {
+      await unpackThumb(row, { fresh: true });
+      state.thumb.main = `${row.words.main}`;
+      syncThumbControls();
+      drawThumbnail();
+      busy('copied. swap the picture and change the words.');
+    };
+    card.querySelector('.kill').onclick = async () => {
+      await vault.remove(row.id);
+      if (openedThumb === row.id) openedThumb = null;
+      buildVault();
+    };
+    box.appendChild(card);
+  }
+}
+
+if ($('tsave')) {
+  $('tsave').onclick = async () => {
+    busy('saving…');
+    try {
+      const record = await packThumb();
+      // saving again over one that is open replaces it instead of piling up
+      if (openedThumb) record.id = openedThumb;
+      await vault.put(record);
+      openedThumb = record.id;
+      busy('saved');
+      buildVault();
+    } catch (err) {
+      busy(`could not save: ${String(err.message || err)}`);
+    }
+  };
+}
+
+if ($('tnew')) {
+  $('tnew').onclick = () => {
+    openedThumb = null;
+    state.thumb.layers = [];
+    state.thumb.nudge = {};
+    state.thumb.stickers = [{ id: 's1', text: '', color: '#fffdf6' }];
+    buildLayers();
+    buildStickers();
+    drawThumbnail();
+    busy('started fresh');
+  };
+}
+
+buildVault();
