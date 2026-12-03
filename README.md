@@ -21,10 +21,15 @@ Or turn on GitHub Pages for this branch and it is a website.
 
 ## Thumbnails
 
-The fourth tab builds video thumbnails. Add one or more photos, lift the
-background off any of them, and the studio's own pen draws a line round the
-edge. The lettering is fixed on purpose, so a row of thumbnails reads as one
-channel, while the pictures and the words' position are free.
+The fourth tab builds video thumbnails. Add photos and blocks of writing; they
+sit in one list, front of the picture at the top, and whichever you pick gets
+its own controls. A block can be any size and colour, can lean, can arch, and
+can have a filled pill behind it, which is all a sticker is. Photos can be
+lifted off their background, and the studio's own pen draws the line round the
+edge.
+
+Drag anything on the picture, or nudge it with the arrow keys. Things snap to
+each other and to the middle, with a line showing why. Cmd+Z undoes.
 
 It also tells you things your eye cannot at one in the morning: the real
 contrast between the words and whatever is behind them, a grey preview, a

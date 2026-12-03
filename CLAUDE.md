@@ -22,8 +22,13 @@ main ingredient. The pen is still ours: an edge traced off a cut-out's alpha is
 inked with `strokeShape`, so it swells and tapers like every other line.
 
 - Photos never go in this repo. They stay in the browser; nothing is uploaded.
-- The type is the fixed part. Font, sizes, colours and the outline never change,
-  so the set looks like one channel. Only the words and their position move.
+- Everything written on one is a block: a headline, a second line, a sticker.
+  A sticker is just a block with something filled in behind it. One font
+  throughout is what keeps a row of thumbnails looking like one channel; the
+  rest (size, colour, lean, arch) is per block.
+- The panel shows controls for the selected item only. Anything belonging to one
+  item lives in the selected-item panel, anything belonging to the whole
+  thumbnail lives below it. That is what stops it becoming a wall of sliders.
 - Compose at 2560x1440, send out at 1280x720. That is what keeps type crisp.
 - Saved thumbnails live in IndexedDB (`page/vault.js`), photos and cut-outs and
   all, so opening an old one never downloads the model again. Still local only.
