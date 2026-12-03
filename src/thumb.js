@@ -198,3 +198,111 @@ function wrapPieces(ctx, pieces, lines, size, limit) {
     }, []),
   );
 }
+
+// -------------------------------------------------------------- the drawing
+
+/** The rounded sticker that carries the honest aside. */
+export function layoutChip(ctx, { text, at, align, height }) {
+  const line = (text || '').trim();
+  if (!line) return null;
+  const size = height * TYPE.chip.size;
+  ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
+  const w = ctx.measureText(line).width + size * TYPE.chip.padX * 2;
+  const h = size * (1 + TYPE.chip.padY * 2);
+  const x = align === 'right' ? at[0] - w : align === 'center' ? at[0] - w / 2 : at[0];
+  return { text: line, size, x, y: at[1], w, h, r: h * TYPE.chip.radius };
+}
+
+/** Paint one layer's photograph, honouring its own pan and zoom. */
+function drawPhoto(ctx, layer, width, height) {
+  const img = layer.cut && layer.cutImage ? layer.cutImage : layer.image;
+  if (!img) return;
+  const natural = img.width / img.height;
+  const base = Math.max(width / img.width, height / img.height);
+  const k = base * (layer.scale || 1);
+  const w = img.width * k;
+  const h = img.height * k;
+  const x = width / 2 - w / 2 + (layer.x || 0) * width;
+  const y = height / 2 - h / 2 + (layer.y || 0) * height;
+  ctx.drawImage(img, x, y, w, h);
+  layer.placed = { x, y, w, h, k, natural };
+}
+
+/**
+ * The drawn edge around a cut-out. The contour comes from the alpha channel
+ * (see page/cutout.js); here each run of it is inked with the studio's pen so
+ * the line swells and tapers instead of sitting at one dead weight.
+ */
+function drawInkEdge(ctx, layer, colour, width, height) {
+  if (!layer.contour || !layer.placed) return;
+  const { x, y, k } = layer.placed;
+  const rand = pen(layer.seed || 5);
+  ctx.save();
+  ctx.fillStyle = colour;
+  for (const run of layer.contour) {
+    const pts = run.map((p) => [x + p[0] * k, y + p[1] * k]);
+    if (pts.length < 4) continue;
+    // a closed contour is drawn as a few overlapping passes, the way a pen
+    // goes round a shape without lifting cleanly
+    const step = Math.max(24, Math.floor(pts.length / 5));
+    for (let i = 0; i < pts.length; i += step) {
+      const slice = pts.slice(i, Math.min(pts.length, i + step + 6));
+      const path = inkStroke(slice, { w: Math.max(5, height * 0.0055), rand, wander: height * 0.0012 });
+      if (path) ctx.fill(path);
+    }
+  }
+  ctx.restore();
+}
+
+/** A soft darkening behind the words, so white type survives a busy photo. */
+function drawScrim(ctx, state, colours, width, height) {
+  const side = state.layout === 'right' ? 'right' : state.layout === 'top' ? 'top' : state.layout === 'bottom' ? 'bottom' : 'left';
+  const g =
+    side === 'top' || side === 'bottom'
+      ? ctx.createLinearGradient(0, side === 'top' ? 0 : height, 0, side === 'top' ? height * 0.72 : height * 0.28)
+      : ctx.createLinearGradient(side === 'left' ? 0 : width, 0, side === 'left' ? width * 0.78 : width * 0.22, 0);
+  const deep = colours.scrim;
+  g.addColorStop(0, `${deep}d9`);
+  g.addColorStop(0.55, `${deep}70`);
+  g.addColorStop(1, `${deep}00`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, width, height);
+}
+
+/** Main line, drawn with a heavy outline so it holds against any photo. */
+function drawMain(ctx, placed, colours, height) {
+  if (!placed.rows.length) return;
+  ctx.save();
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  for (const piece of placed.rows) {
+    ctx.font = `${TYPE.main.weight} ${piece.size}px ${FONT}`;
+    ctx.strokeStyle = colours.outline;
+    ctx.lineWidth = piece.size * 0.17;
+    ctx.strokeText(piece.text, piece.x, piece.y);
+  }
+  for (const piece of placed.rows) {
+    ctx.font = `${TYPE.main.weight} ${piece.size}px ${FONT}`;
+    ctx.fillStyle = piece.accent ? colours.accent : colours.text;
+    ctx.fillText(piece.text, piece.x, piece.y);
+  }
+  ctx.restore();
+}
+
+function drawChip(ctx, chip, colours) {
+  if (!chip) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(chip.x, chip.y, chip.w, chip.h, chip.r);
+  ctx.fillStyle = colours.chip;
+  ctx.fill();
+  ctx.strokeStyle = colours.outline;
+  ctx.lineWidth = Math.max(2, chip.size * 0.1);
+  ctx.stroke();
+  ctx.fillStyle = colours.chipInk;
+  ctx.font = `${TYPE.main.weight} ${chip.size}px ${FONT}`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(chip.text, chip.x + chip.size * TYPE.chip.padX, chip.y + chip.h / 2 + chip.size * 0.04);
+  ctx.restore();
+}
