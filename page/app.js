@@ -41,7 +41,9 @@ const state = {
   thumb: {
     main: 'finals week at washu',
     accent: 'at washu',
-    chip: 'hour 11 :/',
+    stickers: [{ id: 's1', text: 'hour 11 :/' }],
+    weight: 0.05,
+    edge: 'none',
     layout: 'left',
     palette: 'punch',
     scrim: true,
@@ -730,18 +732,16 @@ function report() {
   if (!box || !lastLayout) return;
   const t = state.thumb;
   const colours = PALETTES[t.palette] || PALETTES.punch;
-  drawThumb(uctx, thumbState({ main: '', chip: '', grayscale: false }), { guides: false });
+  drawThumb(uctx, thumbState({ main: '', stickers: [], grayscale: false }), { guides: false });
 
   const lines = [];
   const value = contrastBehind(uctx, lastLayout.main.box, colours.text);
   const verdict = readContrast(value);
   lines.push(`<div class="verdict ${verdict.level}">${verdict.note}</div>`);
 
-  const covered = coveredWarnings(
-    { words: lastLayout.main.box, sticker: lastLayout.chip },
-    THUMB.width,
-    THUMB.height,
-  );
+  const boxes = { words: lastLayout.main.box };
+  lastLayout.stickers.forEach((sticker, i) => { boxes[`sticker ${i + 1}`] = sticker; });
+  const covered = coveredWarnings(boxes, THUMB.width, THUMB.height);
   for (const warning of covered) lines.push(`<div class="verdict warn">${warning}</div>`);
   if (!t.layers.length) lines.push('<div class="verdict">add a picture to get started</div>');
   box.innerHTML = lines.join('');
@@ -915,8 +915,10 @@ function startDrag(e) {
   const p = atCanvas(e);
   const pad = THUMB.height * 0.02;
   let what = null;
-  if (inside(lastLayout.chip, p, pad)) what = 'chip';
-  else if (inside(lastLayout.main.box, p, pad)) what = 'main';
+  for (const sticker of lastLayout.stickers) {
+    if (inside(sticker, p, pad)) { what = `sticker:${sticker.id}`; break; }
+  }
+  if (!what && inside(lastLayout.main.box, p, pad)) what = 'main';
   const layer = state.thumb.layers.find((l) => l.id === picked) || state.thumb.layers[0];
   if (!what && !layer) return;
   dragging = { what, layer, from: p, was: what ? [...(state.thumb.nudge[what] || [0, 0])] : [layer.x, layer.y] };
@@ -936,7 +938,9 @@ function onDrag(e) {
     let ny = snap(dragging.was[1] + dy, 0);
     // and keep the words on the picture: dragged off the edge they are simply
     // gone from the thumbnail, with nothing on screen to say so
-    const box = dragging.what === 'chip' ? lastLayout.chip : lastLayout.main.box;
+    const box = dragging.what.startsWith('sticker:')
+      ? lastLayout.stickers.find((s) => `sticker:${s.id}` === dragging.what)
+      : lastLayout.main.box;
     if (box) {
       const edge = 0.015;
       const was = state.thumb.nudge[dragging.what] || [0, 0];
@@ -981,7 +985,9 @@ const thumbText = (id, key) => {
 };
 thumbText('tmain', 'main');
 thumbText('taccent', 'accent');
-thumbText('tchip', 'chip');
+if ($('tweight')) {
+  $('tweight').oninput = (e) => { state.thumb.weight = parseFloat(e.target.value); drawThumbnail(); };
+}
 
 const thumbChoice = (id, apply) => {
   const box = $(id);
@@ -994,10 +1000,8 @@ const thumbChoice = (id, apply) => {
     };
   });
 };
-thumbChoice('tlayout', (v) => {
-  state.thumb.layout = v;
-  state.thumb.nudge = {};     // a new starting point means starting fresh
-});
+thumbChoice('tlayout', (v) => (state.thumb.layout = v));
+thumbChoice('tedge', (v) => (state.thumb.edge = v));
 thumbChoice('tpalette', (v) => (state.thumb.palette = v));
 
 const thumbCheck = (id, key) => {
@@ -1041,3 +1045,39 @@ async function downloadThumb(format) {
 
 if ($('tjpg')) $('tjpg').onclick = () => downloadThumb('jpeg');
 if ($('tpng')) $('tpng').onclick = () => downloadThumb('png');
+
+// ---- the stickers
+// The thumbnails worth copying carry two or three of these, scattered about
+// rather than stacked in a column, so each one keeps its own position.
+
+let stickerId = 1;
+
+function buildStickers() {
+  const box = $('tstickers');
+  if (!box) return;
+  box.innerHTML = '';
+  state.thumb.stickers.forEach((sticker, i) => {
+    const row = document.createElement('div');
+    row.className = 'stick';
+    row.innerHTML = `<input type="text" spellcheck="false"><button class="mini kill" title="remove">×</button>`;
+    const field = row.querySelector('input');
+    field.value = sticker.text;
+    field.oninput = (e) => { sticker.text = e.target.value; drawThumbnail(); };
+    row.querySelector('.kill').onclick = () => {
+      delete state.thumb.nudge[`sticker:${sticker.id}`];
+      state.thumb.stickers.splice(i, 1);
+      buildStickers();
+      drawThumbnail();
+    };
+    box.appendChild(row);
+  });
+}
+
+if ($('taddchip')) {
+  $('taddchip').onclick = () => {
+    state.thumb.stickers.push({ id: `s${++stickerId}`, text: 'new sticker' });
+    buildStickers();
+    drawThumbnail();
+  };
+}
+buildStickers();

@@ -86,8 +86,17 @@
       <input id="tmain" type="text" value="finals week at washu" spellcheck="false">
       <label>which part is the yellow one</label>
       <input id="taccent" type="text" value="at washu" spellcheck="false">
-      <label>the little sticker (leave empty for none)</label>
-      <input id="tchip" type="text" value="hour 11 :/" spellcheck="false">
+      <label>how thick the letters are</label>
+      <input id="tweight" type="range" min="0" max="0.1" step="0.005" value="0.05">
+      <label>what holds the words against the photo</label>
+      <div class="choices" id="tedge">
+        <button class="choice on" data-v="none">nothing</button>
+        <button class="choice" data-v="shadow">soft shadow</button>
+        <button class="choice" data-v="outline">outline</button>
+      </div>
+      <label>stickers</label>
+      <div id="tstickers"></div>
+      <div class="row"><button id="taddchip" class="big ghost">add a sticker</button></div>
       <label>where the words start</label>
       <div class="choices" id="tlayout">
         <button class="choice on" data-v="left">left</button>
@@ -95,7 +104,7 @@
         <button class="choice" data-v="top">top</button>
         <button class="choice" data-v="bottom">low</button>
       </div>
-      <p class="hint">drag the words straight on the picture to move them. the font, sizes and colours stay put so every thumbnail matches.</p>
+      <p class="hint"><strong>drag the words and stickers straight on the picture</strong> to put them anywhere you like. these four are only starting points, and picking one will not undo what you have moved. the font, sizes and colours stay put so every thumbnail still matches.</p>
       <label>colours</label>
       <div class="choices" id="tpalette">
         <button class="choice on" data-v="punch">punchy</button>
@@ -156,7 +165,7 @@
       </div>
     </details>
 
-    <details open>
+    <details open class="only-drawn">
       <summary>outfit</summary>
       <label>dress colour</label>
       <div class="swatches" id="dress">
@@ -199,7 +208,7 @@
       </div>
     </details>
 
-    <details open>
+    <details open class="only-drawn">
       <summary>props</summary>
       <div id="props" class="checks"></div>
     </details>

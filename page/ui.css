@@ -204,11 +204,16 @@ input.hex {
 .layer input[type='range'] { width: 100%; accent-color: var(--navy); }
 #panel .only-thumb input[type='text'] { margin-bottom: 2px; }
 #tphoto { font-size: 12px; width: 100%; }
+#tstickers { display: grid; gap: 6px; margin-bottom: 8px; }
+.stick { display: flex; gap: 6px; align-items: center; }
+.stick input { flex: 1; min-width: 0; }
+#panel .only-thumb input[type='range'] { display: block; width: 100%; accent-color: var(--navy); margin: 4px 0 2px; }
 
 /* which controls belong to which tab */
 body[data-mode='banner'] .only-intro, body[data-mode='banner'] .only-intro-text,
 body[data-mode='end'] .only-intro,
 body[data-mode='thumb'] .only-intro, body[data-mode='thumb'] .only-intro-text,
+body[data-mode='thumb'] .only-drawn,
 body:not([data-mode='banner']) .only-banner,
 body:not([data-mode='end']) .only-end,
 body:not([data-mode='thumb']) .only-thumb { display: none !important; }
