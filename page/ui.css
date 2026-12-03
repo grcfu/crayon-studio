@@ -173,8 +173,42 @@ input.hex {
   font-weight: 700; text-transform: lowercase;
 }
 
+/* the thumbnail tab */
+#phonebox { display: flex; gap: 16px; align-items: flex-start; margin: 12px 2px 4px; }
+#phone {
+  display: block; width: 320px; height: 180px;
+  border: 2px solid var(--ink); border-radius: 8px; background: var(--card);
+}
+.tiny { font-size: 11.5px; color: var(--pencil); margin: 4px 0 0; text-align: center; }
+#readout { flex: 1; min-width: 0; font-size: 13px; display: grid; gap: 6px; align-content: start; }
+.verdict { border-radius: 8px; padding: 7px 10px; border: 2px solid var(--ink); background: var(--card); }
+.verdict.good { background: #e4f0df; }
+.verdict.ok { background: var(--butter); }
+.verdict.poor { background: #f4d3cb; }
+.verdict.warn { background: #f6e0c8; }
+
+#tlayers { display: grid; gap: 7px; margin-top: 4px; }
+.layer {
+  border: 2px solid var(--ink); border-radius: 10px; background: var(--paper);
+  padding: 7px 9px; display: grid; gap: 6px;
+}
+.layer.on { background: var(--butter); }
+.layer .top { display: flex; align-items: center; gap: 7px; }
+.layer .thumb {
+  width: 42px; height: 26px; border-radius: 5px; border: 1.5px solid var(--ink);
+  object-fit: cover; background: var(--card);
+}
+.layer .nm { flex: 1; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer .bits { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; align-items: center; }
+.layer .bits label { display: flex !important; align-items: center; gap: 4px; margin: 0 !important; font-size: 12px !important; color: var(--ink) !important; }
+.layer input[type='range'] { width: 100%; accent-color: var(--navy); }
+#panel .only-thumb input[type='text'] { margin-bottom: 2px; }
+#tphoto { font-size: 12px; width: 100%; }
+
 /* which controls belong to which tab */
 body[data-mode='banner'] .only-intro, body[data-mode='banner'] .only-intro-text,
 body[data-mode='end'] .only-intro,
+body[data-mode='thumb'] .only-intro, body[data-mode='thumb'] .only-intro-text,
 body:not([data-mode='banner']) .only-banner,
-body:not([data-mode='end']) .only-end { display: none !important; }
+body:not([data-mode='end']) .only-end,
+body:not([data-mode='thumb']) .only-thumb { display: none !important; }

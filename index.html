@@ -13,6 +13,7 @@
     <button class="tab on" data-tab="intro">intro</button>
     <button class="tab" data-tab="banner">banner</button>
     <button class="tab" data-tab="end">end screen</button>
+    <button class="tab" data-tab="thumb">thumbnail</button>
   </nav>
   <span id="status"></span>
 </header>
@@ -22,6 +23,13 @@
     <div id="screen">
       <canvas id="preview" width="1920" height="1080"></canvas>
       <div id="building"><div id="building-bar"></div><span id="building-text">warming up the pens…</span></div>
+    </div>
+    <div id="phonebox" class="only-thumb">
+      <div>
+        <canvas id="phone" width="320" height="180"></canvas>
+        <p class="tiny">how it looks on a phone</p>
+      </div>
+      <div id="readout"></div>
     </div>
     <div id="transport" class="only-intro">
       <button id="restart" title="back to the start">&#8676;</button>
@@ -70,6 +78,49 @@
       </div>
       <p class="hint">the frames and the circle are where you drop youtube's own end-screen elements. with nothing to link to yet, "just subscribe" leaves the frames off.</p>
       <div class="row"><button id="end-png" class="big">download end screen png · 1920×1080</button></div>
+    </details>
+
+    <details open class="only-thumb">
+      <summary>thumbnail</summary>
+      <label>the words across it</label>
+      <input id="tmain" type="text" value="finals week at washu" spellcheck="false">
+      <label>which part is the yellow one</label>
+      <input id="taccent" type="text" value="at washu" spellcheck="false">
+      <label>the little sticker (leave empty for none)</label>
+      <input id="tchip" type="text" value="hour 11 :/" spellcheck="false">
+      <label>where the words start</label>
+      <div class="choices" id="tlayout">
+        <button class="choice on" data-v="left">left</button>
+        <button class="choice" data-v="right">right</button>
+        <button class="choice" data-v="top">top</button>
+        <button class="choice" data-v="bottom">low</button>
+      </div>
+      <p class="hint">drag the words straight on the picture to move them. the font, sizes and colours stay put so every thumbnail matches.</p>
+      <label>colours</label>
+      <div class="choices" id="tpalette">
+        <button class="choice on" data-v="punch">punchy</button>
+        <button class="choice" data-v="brand">soft</button>
+      </div>
+      <label class="checkline"><input id="tscrim" type="checkbox" checked> darken behind the words</label>
+      <label class="checkline"><input id="tgray" type="checkbox"> show it in grey (contrast check)</label>
+      <label class="checkline"><input id="tguides" type="checkbox" checked> show what youtube covers up</label>
+    </details>
+
+    <details open class="only-thumb">
+      <summary>pictures</summary>
+      <input id="tphoto" type="file" accept="image/*" multiple>
+      <p class="hint">add as many as you like. the top of this list is the front of the picture.</p>
+      <div id="tlayers"></div>
+      <div id="tbusy" class="hint"></div>
+    </details>
+
+    <details open class="only-thumb">
+      <summary>download</summary>
+      <div class="row">
+        <button id="tjpg" class="big">download thumbnail</button>
+        <button id="tpng" class="big ghost">png</button>
+      </div>
+      <p class="hint" id="tsize">1280×720, kept under youtube's 2mb limit.</p>
     </details>
 
     <details open class="only-intro-text">
