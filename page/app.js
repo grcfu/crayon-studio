@@ -932,7 +932,22 @@ function onDrag(e) {
   if (dragging.what) {
     // snap to the middle and to the preset, so things stay lined up
     const snap = (v, to) => (Math.abs(v - to) < 0.012 ? to : v);
-    state.thumb.nudge[dragging.what] = [snap(dragging.was[0] + dx, 0), snap(dragging.was[1] + dy, 0)];
+    let nx = snap(dragging.was[0] + dx, 0);
+    let ny = snap(dragging.was[1] + dy, 0);
+    // and keep the words on the picture: dragged off the edge they are simply
+    // gone from the thumbnail, with nothing on screen to say so
+    const box = dragging.what === 'chip' ? lastLayout.chip : lastLayout.main.box;
+    if (box) {
+      const edge = 0.015;
+      const was = state.thumb.nudge[dragging.what] || [0, 0];
+      const left = (box.x / THUMB.width) - was[0];
+      const top = (box.y / THUMB.height) - was[1];
+      const w = box.w / THUMB.width;
+      const h = box.h / THUMB.height;
+      nx = Math.min(Math.max(nx, edge - left), 1 - edge - w - left);
+      ny = Math.min(Math.max(ny, edge - top), 1 - edge - h - top);
+    }
+    state.thumb.nudge[dragging.what] = [nx, ny];
   } else if (dragging.layer) {
     dragging.layer.x = dragging.was[0] + dx;
     dragging.layer.y = dragging.was[1] + dy;
