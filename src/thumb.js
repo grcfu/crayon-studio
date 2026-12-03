@@ -213,6 +213,28 @@ function wrapPieces(ctx, pieces, lines, size, limit) {
 
 // -------------------------------------------------------------- the drawing
 
+/**
+ * Shove a laid-out box back inside the frame.
+ *
+ * Positions are kept as offsets from whichever starting point is chosen, which
+ * means changing that starting point can fling something that was dragged a
+ * long way clean off the picture. Catching it here, at the moment of drawing,
+ * fixes it however it got out of range.
+ */
+function fit(box, width, height, edge = 0.012) {
+  if (!box) return [0, 0];
+  const mx = width * edge;
+  const my = height * edge;
+  // clamp the box between the two margins, then report how far it had to move.
+  // the shift has to be free to go negative, or anything flung off the right
+  // or the bottom stays there
+  const hold = (v, lo, hi) => (hi < lo ? lo : Math.min(Math.max(v, lo), hi));
+  return [
+    hold(box.x, mx, width - mx - box.w) - box.x,
+    hold(box.y, my, height - my - box.h) - box.y,
+  ];
+}
+
 /** The rounded sticker that carries the honest aside. */
 export function layoutChip(ctx, { text, at, align, height }) {
   const line = (text || '').trim();
@@ -383,7 +405,7 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     const nudge = (state.nudge && state.nudge[key]) || [0, 0];
     return [(spot[key][0] + nudge[0]) * width, (spot[key][1] + nudge[1]) * height];
   };
-  const main = layoutMain(ctx, {
+  const mainArgs = {
     text: state.main,
     accent: state.accent,
     at: at('main'),
@@ -391,22 +413,28 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     width,
     height,
     lines: state.mainLines || 1,
-  });
+  };
+  let main = layoutMain(ctx, mainArgs);
+  const [mdx, mdy] = fit(main.box, width, height);
+  if (mdx || mdy) {
+    mainArgs.at = [mainArgs.at[0] + mdx, mainArgs.at[1] + mdy];
+    main = layoutMain(ctx, mainArgs);
+  }
   // every sticker carries its own offset, so they can be scattered about the
   // picture the way the ones on real thumbnails are
   const stickers = (state.stickers || []).map((sticker, i) => {
     const nudge = (state.nudge && state.nudge[`sticker:${sticker.id}`]) || [0, 0];
     const stack = [spot.chip[0] + nudge[0], spot.chip[1] + nudge[1] - i * 0.085];
-    return {
-      id: sticker.id,
-      ...layoutChip(ctx, {
-        text: sticker.text,
-        at: [stack[0] * width, stack[1] * height],
-        align: spot.align,
-        height,
-      }),
-    };
-  }).filter((sticker) => sticker.text);
+    const laid = layoutChip(ctx, {
+      text: sticker.text,
+      at: [stack[0] * width, stack[1] * height],
+      align: spot.align,
+      height,
+    });
+    if (!laid) return null;
+    const [dx, dy] = fit(laid, width, height);
+    return { id: sticker.id, ...laid, x: laid.x + dx, y: laid.y + dy };
+  }).filter(Boolean);
 
   if (state.scrim) drawScrim(ctx, main.box, colours, width, height);
   drawMain(ctx, main, colours, height, { edge: state.edge, weight: state.weight || 0 });
