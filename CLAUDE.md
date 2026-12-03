@@ -15,6 +15,17 @@ Everything must read as drawn by hand with **ink and marker** (with crayon textu
 - navy `#1f2b4d`, soft blue `#a9c6e8`, butter yellow `#f6e29a`, brown `#6a4630`, cream paper `#fbf5e6`
 - One font everywhere: DM Sans, bold, lowercase.
 
+## Thumbnails
+
+`src/thumb.js` draws onto a canvas, not into SVG, because photographs are the
+main ingredient. The pen is still ours: an edge traced off a cut-out's alpha is
+inked with `strokeShape`, so it swells and tapers like every other line.
+
+- Photos never go in this repo. They stay in the browser; nothing is uploaded.
+- The type is the fixed part. Font, sizes, colours and the outline never change,
+  so the set looks like one channel. Only the words and their position move.
+- Compose at 2560x1440, send out at 1280x720. That is what keeps type crisp.
+
 ## Working with Grace
 
 - Confirm the plan with her before building something new.

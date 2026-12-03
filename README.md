@@ -1,6 +1,6 @@
 # crayon-studio
 
-Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon character, a channel banner, an intro and an end screen. Everything is drawn in code as SVG, so it stays sharp at any size and every colour can be changed.
+Hand-drawn style artwork for the **grace fu** YouTube channel: a cartoon character, a channel banner, an intro, an end screen and video thumbnails. Everything is drawn in code as SVG, so it stays sharp at any size and every colour can be changed.
 
 ## The editor
 
@@ -17,6 +17,22 @@ npx serve .          # or: python3 -m http.server
 Or turn on GitHub Pages for this branch and it is a website.
 
 ![the window desk, seen from an angle](sheets/room-v2-dress.jpg)
+
+
+## Thumbnails
+
+The fourth tab builds video thumbnails. Add one or more photos, lift the
+background off any of them, and the studio's own pen draws a line round the
+edge. The lettering is fixed on purpose, so a row of thumbnails reads as one
+channel, while the pictures and the words' position are free.
+
+It also tells you things your eye cannot at one in the morning: the real
+contrast between the words and whatever is behind them, a grey preview, a
+320-pixel view of how it looks on a phone, and a guide showing where YouTube's
+duration badge and progress bar will cover things up.
+
+Everything composes at 2560x1440 and downloads at 1280x720, kept under
+YouTube's 2MB limit. Photos stay in the browser and are never uploaded.
 
 ## What's here so far
 
