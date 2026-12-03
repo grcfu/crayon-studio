@@ -106,6 +106,18 @@ const TYPE = {
   chip: { size: 0.052, padX: 0.4, padY: 0.28, radius: 0.5 },
 };
 
+/**
+ * How the words are held against the photo behind them.
+ *   none     nothing at all, so the picture has to do the work
+ *   shadow   a soft darkness under the letters, readable without a hard edge
+ *   outline  a drawn edge, for a photo too busy for anything else
+ */
+export const EDGES = {
+  none: 'nothing',
+  shadow: 'soft shadow',
+  outline: 'outline',
+};
+
 /** Split the main line into "plain words" and the one accent word. */
 export function splitAccent(text, accent) {
   const full = (text || '').trim();
@@ -286,23 +298,44 @@ function drawScrim(ctx, box, colours, width, height) {
   ctx.fillRect(0, 0, width, height);
 }
 
-/** Main line, drawn with a heavy outline so it holds against any photo. */
-function drawMain(ctx, placed, colours, height) {
+/**
+ * The main line.
+ *
+ * `weight` thickens the letters by stroking them in their own colour, which
+ * turns the bold we have into something closer to a black without needing a
+ * second font file. `edge` decides what holds the words against the photo.
+ */
+function drawMain(ctx, placed, colours, height, { edge = 'none', weight = 0 } = {}) {
   if (!placed.rows.length) return;
   ctx.save();
   ctx.textBaseline = 'alphabetic';
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
-  for (const piece of placed.rows) {
-    ctx.font = `${TYPE.main.weight} ${piece.size}px ${FONT}`;
-    ctx.strokeStyle = colours.outline;
-    ctx.lineWidth = piece.size * 0.17;
-    ctx.strokeText(piece.text, piece.x, piece.y);
+
+  if (edge === 'outline') {
+    for (const piece of placed.rows) {
+      ctx.font = `${TYPE.main.weight} ${piece.size}px ${FONT}`;
+      ctx.strokeStyle = colours.outline;
+      ctx.lineWidth = piece.size * (0.17 + weight);
+      ctx.strokeText(piece.text, piece.x, piece.y);
+    }
+  }
+  if (edge === 'shadow') {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = height * 0.022;
+    ctx.shadowOffsetY = height * 0.006;
   }
   for (const piece of placed.rows) {
+    const colour = piece.accent ? colours.accent : colours.text;
     ctx.font = `${TYPE.main.weight} ${piece.size}px ${FONT}`;
-    ctx.fillStyle = piece.accent ? colours.accent : colours.text;
+    if (weight > 0) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = piece.size * weight;
+      ctx.strokeText(piece.text, piece.x, piece.y);
+    }
+    ctx.fillStyle = colour;
     ctx.fillText(piece.text, piece.x, piece.y);
+    ctx.shadowColor = 'transparent';   // only the first pass carries it
   }
   ctx.restore();
 }
@@ -359,15 +392,30 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     height,
     lines: state.mainLines || 1,
   });
-  const chip = layoutChip(ctx, { text: state.chip, at: at('chip'), align: spot.align, height });
+  // every sticker carries its own offset, so they can be scattered about the
+  // picture the way the ones on real thumbnails are
+  const stickers = (state.stickers || []).map((sticker, i) => {
+    const nudge = (state.nudge && state.nudge[`sticker:${sticker.id}`]) || [0, 0];
+    const stack = [spot.chip[0] + nudge[0], spot.chip[1] + nudge[1] - i * 0.085];
+    return {
+      id: sticker.id,
+      ...layoutChip(ctx, {
+        text: sticker.text,
+        at: [stack[0] * width, stack[1] * height],
+        align: spot.align,
+        height,
+      }),
+    };
+  }).filter((sticker) => sticker.text);
+
   if (state.scrim) drawScrim(ctx, main.box, colours, width, height);
-  drawMain(ctx, main, colours, height);
-  drawChip(ctx, chip, colours);
+  drawMain(ctx, main, colours, height, { edge: state.edge, weight: state.weight || 0 });
+  for (const sticker of stickers) drawChip(ctx, sticker, colours);
 
   if (state.grayscale) toGray(ctx, width, height);
   if (guides) drawGuides(ctx, width, height);
   ctx.restore();
-  return { main, chip };
+  return { main, stickers };
 }
 
 /** Flatten to grey. If it reads like this, the contrast is real. */
