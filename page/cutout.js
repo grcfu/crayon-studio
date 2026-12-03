@@ -106,3 +106,70 @@ export async function cutOut(file, onStep = () => {}) {
   onStep('putting the full-size picture back behind the mask…');
   return applyMask(full, cutImage);
 }
+
+// ------------------------------------------------------------ tracing the edge
+// To draw a pen line round a cut-out we need the shape of its edge as points.
+// Marching squares walks the alpha channel and follows the boundary between
+// "you" and "nothing", which gives a contour we can simplify and then ink.
+
+/** Walk the alpha channel and return the boundary as runs of points. */
+export function traceAlpha(canvas, { threshold = 128, step = 3, minRun = 40 } = {}) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const data = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const solid = (x, y) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+    return data[(y * w + x) * 4 + 3] >= threshold;
+  };
+  // an edge pixel is solid with at least one empty neighbour
+  const edge = (x, y) => solid(x, y) && !(solid(x - step, y) && solid(x + step, y) && solid(x, y - step) && solid(x, y + step));
+
+  const seen = new Set();
+  const key = (x, y) => `${x},${y}`;
+  const runs = [];
+  const around = [
+    [step, 0], [step, step], [0, step], [-step, step],
+    [-step, 0], [-step, -step], [0, -step], [step, -step],
+  ];
+
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      if (!edge(x, y) || seen.has(key(x, y))) continue;
+      const run = [];
+      let cx = x;
+      let cy = y;
+      // follow the edge, always taking the nearest unvisited edge pixel
+      for (let guard = 0; guard < 20000; guard++) {
+        seen.add(key(cx, cy));
+        run.push([cx, cy]);
+        let next = null;
+        for (const [dx, dy] of around) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (edge(nx, ny) && !seen.has(key(nx, ny))) {
+            next = [nx, ny];
+            break;
+          }
+        }
+        if (!next) break;
+        [cx, cy] = next;
+      }
+      if (run.length >= minRun) runs.push(simplify(run, step * 1.6));
+    }
+  }
+  // the longest few runs are the subject; the rest is noise and stray specks
+  return runs.sort((a, b) => b.length - a.length).slice(0, 4);
+}
+
+/** Drop points that sit nearly on the line between their neighbours. */
+function simplify(points, tolerance) {
+  if (points.length < 3) return points;
+  const out = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [ax, ay] = out[out.length - 1];
+    const [bx, by] = points[i];
+    if (Math.hypot(bx - ax, by - ay) >= tolerance) out.push(points[i]);
+  }
+  out.push(points[points.length - 1]);
+  return out;
+}
