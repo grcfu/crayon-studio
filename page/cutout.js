@@ -14,6 +14,17 @@
 
 const MODEL = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/dist/index.mjs';
 
+// The code and the model weights live in different places. Left alone the
+// library pulls its weights from its own host; pointing it at the same CDN the
+// code came from is both faster and far likelier to be reachable.
+const WEIGHTS = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal-data@1.4.5/dist/';
+
+// Three sizes of the same model ship with it. The quantised one is a fraction
+// of the download and its edges are a touch softer, which matters very little
+// here because a drawn pen line goes round the cut-out anyway and hides
+// exactly that kind of softness.
+const QUALITY = 'isnet_quint8';
+
 let loader = null;
 
 /** Fetch the remover once, and remember whether it worked. */
@@ -89,16 +100,26 @@ export function applyMask(full, maskSource) {
 
 /**
  * Cut a photo out. Returns a canvas with transparency, at the photo's own size.
- * Throws with something sayable if the model cannot be reached.
+ * The first run downloads the model, which takes a while, so it reports what it
+ * is doing rather than sitting there looking broken.
  */
 export async function cutOut(file, onStep = () => {}) {
-  onStep('fetching the cut-out model, this is slow the first time…');
+  onStep('fetching the cut-out model, this part is slow the first time…');
   const removeBackground = await loadRemover();
   const source = await readImage(file);
   const full = toCanvas(source);
 
   onStep('finding you in the picture…');
-  const blob = await removeBackground(file, { output: { format: 'image/png', quality: 1 } });
+  const blob = await removeBackground(file, {
+    publicPath: WEIGHTS,
+    model: QUALITY,
+    output: { format: 'image/png', quality: 1 },
+    progress: (key, current, total) => {
+      const share = total ? Math.round((current / total) * 100) : 0;
+      if (key.startsWith('fetch')) onStep(`downloading the model, ${share}%…`);
+      else onStep(`finding you in the picture, ${share}%…`);
+    },
+  });
   const cutImage = await readImage(blob);
 
   // the model's own output is the mask we want, but only its alpha; the colour

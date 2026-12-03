@@ -807,20 +807,32 @@ async function cutLayer(layer) {
     layer.cut = true;
     busy('');
   } catch (err) {
+    // say what actually went wrong, rather than blaming the network for
+    // everything and hiding the real reason
     layer.cut = false;
-    busy("couldn't reach the cut-out model. you can lift the subject on your phone (long-press the photo) and add that png instead.");
+    const why = String((err && err.message) || err).slice(0, 140);
+    busy(`the cut-out failed: ${why}. you can also lift the subject on your phone (long-press yourself in the photo), save that png, and add it here instead.`);
   }
   buildLayers();
   drawThumbnail();
 }
 
-/** A transparent png the user lifted themselves still needs an edge traced. */
+/**
+ * A picture lifted on a phone arrives already cut out. Spotting that saves the
+ * whole model download, so every picture gets checked for transparency as it
+ * comes in, whatever its name or type.
+ */
 async function traceExisting(layer) {
   const canvas = toCanvas(layer.image);
   const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
   let clear = 0;
-  for (let i = 3; i < data.length; i += 4000) if (data[i] < 20) clear++;
-  if (!clear) return false;       // no transparency: nothing was lifted
+  let looked = 0;
+  for (let i = 3; i < data.length; i += 40) {
+    looked++;
+    if (data[i] < 20) clear++;
+  }
+  // a stray soft edge is not a cut-out; a real one is mostly empty around you
+  if (clear / looked < 0.08) return false;
   layer.cutImage = canvas;
   layer.contour = traceAlpha(canvas, { step: Math.max(2, Math.round(canvas.width / 400)), minRun: 30 });
   layer.cut = true;
@@ -1023,11 +1035,16 @@ if ($('tphoto')) {
     const files = [...e.target.files];
     e.target.value = '';
     await addPhotos(files);
-    // a png that already has transparency gets its edge traced straight away
+    // anything that arrived already cut out is spotted here, so the model is
+    // never downloaded for a picture that does not need it
+    let found = 0;
     for (const layer of state.thumb.layers) {
-      if (!layer.cut && !layer.cutImage && /\.png$/i.test(layer.name)) {
-        if (await traceExisting(layer)) { buildLayers(); drawThumbnail(); }
-      }
+      if (!layer.cut && !layer.cutImage && (await traceExisting(layer))) found++;
+    }
+    if (found) {
+      busy(`${found === 1 ? 'that picture was' : 'those pictures were'} already cut out, so no model needed`);
+      buildLayers();
+      drawThumbnail();
     }
   };
 }
