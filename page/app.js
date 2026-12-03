@@ -6,6 +6,8 @@ import { still, FRAME } from '../src/still.js';
 import { frames } from '../src/frames.js';
 import { GROUPS, defaultSound, trigger, renderMix, toWav } from './sound.js';
 import { banner, BANNER } from '../src/banner.js';
+import { drawThumb, THUMB, LAYOUTS, PALETTES, contrastBehind, readContrast, coveredWarnings, toOutput, encode } from '../src/thumb.js';
+import { cutOut, readImage, toCanvas, traceAlpha } from './cutout.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,6 +38,18 @@ const state = {
   sound: defaultSound(),
   banner: { name: 'grace fu', guide: true, gesture: 'boba', side: 'right', big: false },
   end: { text: 'thanks for watching', layout: 'subscribe' },
+  thumb: {
+    main: 'finals week at washu',
+    accent: 'at washu',
+    chip: 'hour 11 :/',
+    layout: 'left',
+    palette: 'punch',
+    scrim: true,
+    grayscale: false,
+    guides: true,
+    layers: [],      // front of the picture first, as the list shows them
+    nudge: {},       // how far the words have been dragged from the preset
+  },
 };
 let mode = 'intro';
 const music = { buffer: null, name: '', volume: 0.6, on: true };
@@ -126,6 +140,11 @@ async function renderFlat() {
   $('building-text').textContent = 'drawing…';
   $('building-bar').style.setProperty('--p', '55%');
   try {
+    if (mode === 'thumb') {
+      drawThumbnail();
+      if (mine === flatToken) bar.classList.add('hidden');
+      return;
+    }
     const svg = mode === 'banner' ? banner(bannerOptions(state.banner.guide)) : still(endOptions());
     const canvas = await svgCanvas(svg, PREVIEW.width, PREVIEW.height);
     if (mine !== flatToken || mode !== drawnFor) return;
@@ -665,3 +684,65 @@ $('mp4-4k').onclick = () => exportMp4(2);
 rebuild().then(() => {
   window.__ready = true;
 });
+
+// ------------------------------------------------------------- the thumbnail
+// Everything here composes at 2560x1440 on an off-screen canvas, which is then
+// shown in the preview, shrunk into the phone-sized one, and measured. The
+// photos never leave the browser: nothing is uploaded and nothing is written
+// into the repo.
+
+const work = document.createElement('canvas');
+work.width = THUMB.width;
+work.height = THUMB.height;
+const wctx = work.getContext('2d', { willReadFrequently: true });
+
+// a second canvas with the words left off, so contrast is measured against
+// what is actually behind them rather than against the words themselves
+const under = document.createElement('canvas');
+under.width = THUMB.width;
+under.height = THUMB.height;
+const uctx = under.getContext('2d', { willReadFrequently: true });
+
+let lastLayout = null;
+
+function thumbState(extra = {}) {
+  return { ...state.thumb, ...extra };
+}
+
+function drawThumbnail() {
+  const t = state.thumb;
+  lastLayout = drawThumb(wctx, thumbState(), { guides: t.guides });
+  ctx.clearRect(0, 0, PREVIEW.width, PREVIEW.height);
+  ctx.drawImage(work, 0, 0, PREVIEW.width, PREVIEW.height);
+
+  const phone = $('phone');
+  const pctx = phone.getContext('2d');
+  pctx.imageSmoothingQuality = 'high';
+  pctx.clearRect(0, 0, phone.width, phone.height);
+  pctx.drawImage(work, 0, 0, phone.width, phone.height);
+
+  report();
+}
+
+/** Measure the contrast behind the words, and say what youtube will cover. */
+function report() {
+  const box = $('readout');
+  if (!box || !lastLayout) return;
+  const t = state.thumb;
+  const colours = PALETTES[t.palette] || PALETTES.punch;
+  drawThumb(uctx, thumbState({ main: '', chip: '', grayscale: false }), { guides: false });
+
+  const lines = [];
+  const value = contrastBehind(uctx, lastLayout.main.box, colours.text);
+  const verdict = readContrast(value);
+  lines.push(`<div class="verdict ${verdict.level}">${verdict.note}</div>`);
+
+  const covered = coveredWarnings(
+    { words: lastLayout.main.box, sticker: lastLayout.chip },
+    THUMB.width,
+    THUMB.height,
+  );
+  for (const warning of covered) lines.push(`<div class="verdict warn">${warning}</div>`);
+  if (!t.layers.length) lines.push('<div class="verdict">add a picture to get started</div>');
+  box.innerHTML = lines.join('');
+}
