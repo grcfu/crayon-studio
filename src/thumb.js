@@ -213,12 +213,20 @@ export function layoutChip(ctx, { text, at, align, height }) {
   return { text: line, size, x, y: at[1], w, h, r: h * TYPE.chip.radius };
 }
 
-/** Paint one layer's photograph, honouring its own pan and zoom. */
+/**
+ * Paint one layer's photograph, honouring its own pan and zoom.
+ *
+ * A background photo fills the frame, so it is scaled to cover. A cut-out is a
+ * person standing in the picture, so it is scaled to fit inside the height
+ * instead: covering would blow a tall portrait up until only a nostril shows.
+ */
 function drawPhoto(ctx, layer, width, height) {
   const img = layer.cut && layer.cutImage ? layer.cutImage : layer.image;
   if (!img) return;
   const natural = img.width / img.height;
-  const base = Math.max(width / img.width, height / img.height);
+  const base = layer.cut
+    ? Math.min(width / img.width, height / img.height)
+    : Math.max(width / img.width, height / img.height);
   const k = base * (layer.scale || 1);
   const w = img.width * k;
   const h = img.height * k;
@@ -247,7 +255,7 @@ function drawInkEdge(ctx, layer, colour, width, height) {
     const step = Math.max(24, Math.floor(pts.length / 5));
     for (let i = 0; i < pts.length; i += step) {
       const slice = pts.slice(i, Math.min(pts.length, i + step + 6));
-      const path = inkStroke(slice, { w: Math.max(5, height * 0.0055), rand, wander: height * 0.0012 });
+      const path = inkStroke(slice, { w: Math.max(6, height * 0.0075), rand, wander: height * 0.0014 });
       if (path) ctx.fill(path);
     }
   }
