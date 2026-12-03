@@ -145,7 +145,7 @@ function runWidth(ctx, pieces, size) {
  * allow it, and hand back the pieces with their positions so the same geometry
  * can be drawn, hit-tested for dragging, and measured for contrast.
  */
-export function layoutMain(ctx, { text, accent, at, align, width, height, lines = 1 }) {
+export function layoutMain(ctx, { text, accent, at, align, width, height, lines = 1, leading = TYPE.main.line }) {
   const all = splitAccent(text, accent);
   if (!all.length) return { rows: [], box: null };
   const limit = width * TYPE.main.maxWidth;
@@ -157,7 +157,7 @@ export function layoutMain(ctx, { text, accent, at, align, width, height, lines 
   if (widest > limit) size *= limit / widest;
   widest = Math.max(...rows.map((r) => runWidth(ctx, r, size)));
 
-  const lineHeight = size * TYPE.main.line;
+  const lineHeight = size * leading;
   const placed = [];
   let top = at[1];
   rows.forEach((row, i) => {
@@ -362,17 +362,31 @@ function drawMain(ctx, placed, colours, height, { edge = 'none', weight = 0 } = 
   ctx.restore();
 }
 
+/** Black or white on top, whichever can actually be read on this colour. */
+export function inkFor(background) {
+  try {
+    const n = parseInt(String(background).replace('#', ''), 16);
+    const l = luminance((n >> 16) & 255, (n >> 8) & 255, n & 255);
+    return l > 0.42 ? '#3a2a1c' : '#fffdf6';
+  } catch {
+    return '#3a2a1c';
+  }
+}
+
 function drawChip(ctx, chip, colours) {
   if (!chip) return;
+  const back = chip.color || colours.chip;
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(chip.x, chip.y, chip.w, chip.h, chip.r);
-  ctx.fillStyle = colours.chip;
+  ctx.fillStyle = back;
   ctx.fill();
-  ctx.strokeStyle = colours.outline;
-  ctx.lineWidth = Math.max(2, chip.size * 0.1);
-  ctx.stroke();
-  ctx.fillStyle = colours.chipInk;
+  if (chip.edged) {
+    ctx.strokeStyle = colours.outline;
+    ctx.lineWidth = Math.max(2, chip.size * 0.1);
+    ctx.stroke();
+  }
+  ctx.fillStyle = inkFor(back);
   ctx.font = `${TYPE.main.weight} ${chip.size}px ${FONT}`;
   ctx.textBaseline = 'middle';
   ctx.fillText(chip.text, chip.x + chip.size * TYPE.chip.padX, chip.y + chip.h / 2 + chip.size * 0.04);
@@ -413,6 +427,7 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     width,
     height,
     lines: state.mainLines || 1,
+    leading: state.leading || undefined,
   };
   let main = layoutMain(ctx, mainArgs);
   const [mdx, mdy] = fit(main.box, width, height);
@@ -424,7 +439,7 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
   // picture the way the ones on real thumbnails are
   const stickers = (state.stickers || []).map((sticker, i) => {
     const nudge = (state.nudge && state.nudge[`sticker:${sticker.id}`]) || [0, 0];
-    const stack = [spot.chip[0] + nudge[0], spot.chip[1] + nudge[1] - i * 0.085];
+    const stack = [spot.chip[0] + nudge[0], spot.chip[1] + nudge[1] - i * 0.105];
     const laid = layoutChip(ctx, {
       text: sticker.text,
       at: [stack[0] * width, stack[1] * height],
@@ -433,7 +448,14 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     });
     if (!laid) return null;
     const [dx, dy] = fit(laid, width, height);
-    return { id: sticker.id, ...laid, x: laid.x + dx, y: laid.y + dy };
+    return {
+      id: sticker.id,
+      ...laid,
+      x: laid.x + dx,
+      y: laid.y + dy,
+      color: sticker.color,
+      edged: !!state.stickerEdge,
+    };
   }).filter(Boolean);
 
   if (state.scrim) drawScrim(ctx, main.box, colours, width, height);

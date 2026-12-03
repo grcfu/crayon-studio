@@ -206,7 +206,16 @@ input.hex {
 #tphoto { font-size: 12px; width: 100%; }
 #tstickers { display: grid; gap: 6px; margin-bottom: 8px; }
 .stick { display: flex; gap: 6px; align-items: center; }
-.stick input { flex: 1; min-width: 0; }
+.stick input[type='text'] { flex: 1; min-width: 0; }
+.stick input[type='color'] {
+  width: 30px; height: 30px; flex: none; padding: 1px; cursor: pointer;
+  border: 2px solid var(--ink); border-radius: 8px; background: none;
+}
+.stick .hex {
+  width: 68px; flex: none; border: 2px dashed var(--pencil); border-radius: 8px;
+  padding: 4px 6px; font-size: 11.5px; background: var(--paper); color: var(--ink);
+  font-weight: 700; text-transform: lowercase;
+}
 #panel .only-thumb input[type='range'] { display: block; width: 100%; accent-color: var(--navy); margin: 4px 0 2px; }
 
 /* which controls belong to which tab */

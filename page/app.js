@@ -41,9 +41,11 @@ const state = {
   thumb: {
     main: 'finals week at washu',
     accent: 'at washu',
-    stickers: [{ id: 's1', text: 'hour 11 :/' }],
+    stickers: [{ id: 's1', text: 'hour 11 :/', color: '#fffdf6' }],
     weight: 0.05,
+    leading: 1.04,
     edge: 'none',
+    stickerEdge: false,
     layout: 'left',
     palette: 'punch',
     scrim: true,
@@ -988,6 +990,9 @@ thumbText('taccent', 'accent');
 if ($('tweight')) {
   $('tweight').oninput = (e) => { state.thumb.weight = parseFloat(e.target.value); drawThumbnail(); };
 }
+if ($('tleading')) {
+  $('tleading').oninput = (e) => { state.thumb.leading = parseFloat(e.target.value); drawThumbnail(); };
+}
 
 const thumbChoice = (id, apply) => {
   const box = $(id);
@@ -1011,6 +1016,7 @@ const thumbCheck = (id, key) => {
 thumbCheck('tscrim', 'scrim');
 thumbCheck('tgray', 'grayscale');
 thumbCheck('tguides', 'guides');
+thumbCheck('tstickeredge', 'stickerEdge');
 
 if ($('tphoto')) {
   $('tphoto').onchange = async (e) => {
@@ -1059,10 +1065,31 @@ function buildStickers() {
   state.thumb.stickers.forEach((sticker, i) => {
     const row = document.createElement('div');
     row.className = 'stick';
-    row.innerHTML = `<input type="text" spellcheck="false"><button class="mini kill" title="remove">×</button>`;
-    const field = row.querySelector('input');
+    row.innerHTML = `
+      <input type="text" spellcheck="false">
+      <input type="color" title="the sticker's colour">
+      <input class="hex" type="text" spellcheck="false" maxlength="7" placeholder="#rrggbb" title="or type a hex code">
+      <button class="mini kill" title="remove">×</button>`;
+    const field = row.querySelector('input[type="text"]');
+    const well = row.querySelector('input[type="color"]');
+    const hex = row.querySelector('.hex');
     field.value = sticker.text;
     field.oninput = (e) => { sticker.text = e.target.value; drawThumbnail(); };
+    well.value = sticker.color || '#fffdf6';
+    hex.value = well.value;
+    well.oninput = (e) => {
+      sticker.color = e.target.value;
+      hex.value = e.target.value;
+      drawThumbnail();
+    };
+    hex.oninput = (e) => {
+      const typed = e.target.value.trim();
+      if (/^#[0-9a-f]{6}$/i.test(typed)) {
+        sticker.color = typed;
+        well.value = typed;
+        drawThumbnail();
+      }
+    };
     row.querySelector('.kill').onclick = () => {
       delete state.thumb.nudge[`sticker:${sticker.id}`];
       state.thumb.stickers.splice(i, 1);
