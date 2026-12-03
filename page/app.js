@@ -746,3 +746,147 @@ function report() {
   if (!t.layers.length) lines.push('<div class="verdict">add a picture to get started</div>');
   box.innerHTML = lines.join('');
 }
+
+// ---- the pictures
+
+let layerId = 0;
+
+function busy(line) {
+  const box = $('tbusy');
+  if (box) box.textContent = line || '';
+}
+
+/** Add photos as layers, newest at the front. */
+async function addPhotos(files) {
+  for (const file of files) {
+    try {
+      busy(`opening ${file.name}…`);
+      const img = await readImage(file);
+      state.thumb.layers.unshift({
+        id: `L${++layerId}`,
+        name: file.name,
+        file,
+        image: img,
+        cutImage: null,
+        contour: null,
+        cut: false,
+        outline: true,
+        hidden: false,
+        x: 0,
+        y: 0,
+        scale: 1,
+        seed: 3 + layerId,
+      });
+    } catch (err) {
+      busy(String(err.message || err));
+      return;
+    }
+  }
+  busy('');
+  // the first picture added is usually the background, so it starts behind
+  if (state.thumb.layers.length === 1) state.thumb.layers[0].cut = false;
+  buildLayers();
+  drawThumbnail();
+}
+
+/** Lift the background off one layer, keeping the photo at full resolution. */
+async function cutLayer(layer) {
+  if (layer.cutImage) {
+    layer.cut = true;
+    buildLayers();
+    drawThumbnail();
+    return;
+  }
+  try {
+    const canvas = await cutOut(layer.file, busy);
+    layer.cutImage = canvas;
+    busy('drawing round the edge…');
+    layer.contour = traceAlpha(canvas, { step: Math.max(2, Math.round(canvas.width / 400)), minRun: 30 });
+    layer.cut = true;
+    busy('');
+  } catch (err) {
+    layer.cut = false;
+    busy("couldn't reach the cut-out model. you can lift the subject on your phone (long-press the photo) and add that png instead.");
+  }
+  buildLayers();
+  drawThumbnail();
+}
+
+/** A transparent png the user lifted themselves still needs an edge traced. */
+async function traceExisting(layer) {
+  const canvas = toCanvas(layer.image);
+  const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 4000) if (data[i] < 20) clear++;
+  if (!clear) return false;       // no transparency: nothing was lifted
+  layer.cutImage = canvas;
+  layer.contour = traceAlpha(canvas, { step: Math.max(2, Math.round(canvas.width / 400)), minRun: 30 });
+  layer.cut = true;
+  return true;
+}
+
+function buildLayers() {
+  const box = $('tlayers');
+  if (!box) return;
+  box.innerHTML = '';
+  state.thumb.layers.forEach((layer, i) => {
+    const row = document.createElement('div');
+    row.className = 'layer';
+    row.innerHTML = `
+      <div class="top">
+        <canvas class="thumb" width="42" height="26"></canvas>
+        <span class="nm"></span>
+        <button class="mini up" title="bring forward">↑</button>
+        <button class="mini down" title="send back">↓</button>
+        <button class="mini kill" title="remove">×</button>
+      </div>
+      <div class="bits">
+        <label><input type="checkbox" class="cut"> cut out</label>
+        <label><input type="checkbox" class="line"> drawn edge</label>
+        <label><input type="checkbox" class="hide"> hide</label>
+      </div>
+      <input type="range" class="zoom" min="0.3" max="2.6" step="0.02" title="size">`;
+    row.querySelector('.nm').textContent = layer.name;
+    const chip = row.querySelector('.thumb');
+    const cctx = chip.getContext('2d');
+    const src = layer.cut && layer.cutImage ? layer.cutImage : layer.image;
+    cctx.drawImage(src, 0, 0, 42, 26);
+    row.querySelector('.cut').checked = !!layer.cut;
+    row.querySelector('.line').checked = !!layer.outline;
+    row.querySelector('.hide').checked = !!layer.hidden;
+    row.querySelector('.zoom').value = layer.scale;
+
+    row.querySelector('.cut').onchange = (e) => {
+      if (e.target.checked) cutLayer(layer);
+      else { layer.cut = false; buildLayers(); drawThumbnail(); }
+    };
+    row.querySelector('.line').onchange = (e) => { layer.outline = e.target.checked; drawThumbnail(); };
+    row.querySelector('.hide').onchange = (e) => { layer.hidden = e.target.checked; drawThumbnail(); };
+    row.querySelector('.zoom').oninput = (e) => { layer.scale = parseFloat(e.target.value); drawThumbnail(); };
+    row.querySelector('.up').onclick = () => move(i, -1);
+    row.querySelector('.down').onclick = () => move(i, 1);
+    row.querySelector('.kill').onclick = () => {
+      state.thumb.layers.splice(i, 1);
+      buildLayers();
+      drawThumbnail();
+    };
+    row.onclick = (e) => {
+      if (e.target.closest('button') || e.target.closest('input')) return;
+      picked = layer.id;
+      buildLayers();
+    };
+    if (layer.id === picked) row.classList.add('on');
+    box.appendChild(row);
+  });
+}
+
+let picked = null;
+
+function move(i, by) {
+  const list = state.thumb.layers;
+  const to = i + by;
+  if (to < 0 || to >= list.length) return;
+  [list[i], list[to]] = [list[to], list[i]];
+  buildLayers();
+  drawThumbnail();
+}
