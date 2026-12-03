@@ -377,6 +377,11 @@ function drawChip(ctx, chip, colours) {
   if (!chip) return;
   const back = chip.color || colours.chip;
   ctx.save();
+  if (chip.angle) {
+    ctx.translate(chip.x + chip.w / 2, chip.y + chip.h / 2);
+    ctx.rotate((chip.angle * Math.PI) / 180);
+    ctx.translate(-(chip.x + chip.w / 2), -(chip.y + chip.h / 2));
+  }
   ctx.beginPath();
   ctx.roundRect(chip.x, chip.y, chip.w, chip.h, chip.r);
   ctx.fillStyle = back;
@@ -457,6 +462,9 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
       y: laid.y + dy,
       color: sticker.color,
       edged: !!state.stickerEdge,
+      // each one leans a different way, so a row of them looks placed by hand
+      // rather than stamped down the side
+      angle: (state.tilt || 0) * (i % 2 ? 1 : -1) * (0.6 + ((i * 37) % 7) / 10),
     };
   }).filter(Boolean);
 

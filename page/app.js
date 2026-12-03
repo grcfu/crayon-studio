@@ -46,6 +46,7 @@ const state = {
     leading: 1.04,
     edge: 'none',
     stickerEdge: false,
+    tilt: 3,
     layout: 'left',
     palette: 'punch',
     scrim: true,
@@ -1004,6 +1005,9 @@ if ($('tweight')) {
 }
 if ($('tleading')) {
   $('tleading').oninput = (e) => { state.thumb.leading = parseFloat(e.target.value); drawThumbnail(); };
+}
+if ($('ttilt')) {
+  $('ttilt').oninput = (e) => { state.thumb.tilt = parseFloat(e.target.value); drawThumbnail(); };
 }
 
 const thumbChoice = (id, apply) => {
