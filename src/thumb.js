@@ -409,7 +409,9 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
   ctx.fillStyle = colours.paper;
   ctx.fillRect(0, 0, width, height);
 
-  for (const layer of state.layers || []) {
+  // the list shows the front of the picture at the top, so it is painted from
+  // the back forwards: last in the list goes down first
+  for (const layer of [...(state.layers || [])].reverse()) {
     if (layer.hidden) continue;
     drawPhoto(ctx, layer, width, height);
     if (layer.cut && layer.outline) drawInkEdge(ctx, layer, colours.pen, width, height);
