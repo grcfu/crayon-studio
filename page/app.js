@@ -890,3 +890,70 @@ function move(i, by) {
   buildLayers();
   drawThumbnail();
 }
+
+// ---- dragging on the picture itself
+// The words move freely, but the font, sizes and colours do not, so the set
+// still looks like one channel however the text is placed. Dragging anywhere
+// else pans whichever picture is selected.
+
+let dragging = null;
+
+function atCanvas(e) {
+  const box = $('preview').getBoundingClientRect();
+  return {
+    x: ((e.clientX - box.left) / box.width) * THUMB.width,
+    y: ((e.clientY - box.top) / box.height) * THUMB.height,
+  };
+}
+
+function inside(box, p, pad = 0) {
+  return box && p.x >= box.x - pad && p.x <= box.x + box.w + pad && p.y >= box.y - pad && p.y <= box.y + box.h + pad;
+}
+
+function startDrag(e) {
+  if (mode !== 'thumb' || !lastLayout) return;
+  const p = atCanvas(e);
+  const pad = THUMB.height * 0.02;
+  let what = null;
+  if (inside(lastLayout.chip, p, pad)) what = 'chip';
+  else if (inside(lastLayout.main.box, p, pad)) what = 'main';
+  const layer = state.thumb.layers.find((l) => l.id === picked) || state.thumb.layers[0];
+  if (!what && !layer) return;
+  dragging = { what, layer, from: p, was: what ? [...(state.thumb.nudge[what] || [0, 0])] : [layer.x, layer.y] };
+  $('preview').setPointerCapture(e.pointerId);
+  e.preventDefault();
+}
+
+function onDrag(e) {
+  if (!dragging) return;
+  const p = atCanvas(e);
+  const dx = (p.x - dragging.from.x) / THUMB.width;
+  const dy = (p.y - dragging.from.y) / THUMB.height;
+  if (dragging.what) {
+    // snap to the middle and to the preset, so things stay lined up
+    const snap = (v, to) => (Math.abs(v - to) < 0.012 ? to : v);
+    state.thumb.nudge[dragging.what] = [snap(dragging.was[0] + dx, 0), snap(dragging.was[1] + dy, 0)];
+  } else if (dragging.layer) {
+    dragging.layer.x = dragging.was[0] + dx;
+    dragging.layer.y = dragging.was[1] + dy;
+  }
+  drawThumbnail();
+}
+
+function endDrag() {
+  dragging = null;
+}
+
+$('preview').addEventListener('pointerdown', startDrag);
+$('preview').addEventListener('pointermove', onDrag);
+$('preview').addEventListener('pointerup', endDrag);
+$('preview').addEventListener('pointercancel', endDrag);
+$('preview').addEventListener('wheel', (e) => {
+  if (mode !== 'thumb') return;
+  const layer = state.thumb.layers.find((l) => l.id === picked) || state.thumb.layers[0];
+  if (!layer) return;
+  e.preventDefault();
+  layer.scale = Math.min(2.6, Math.max(0.3, layer.scale * (e.deltaY > 0 ? 0.96 : 1.04)));
+  buildLayers();
+  drawThumbnail();
+}, { passive: false });
