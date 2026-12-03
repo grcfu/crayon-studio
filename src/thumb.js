@@ -382,3 +382,80 @@ function drawGuides(ctx, width, height) {
   }
   ctx.restore();
 }
+
+// --------------------------------------------------------- the contrast check
+// Your eye is a bad judge of this at one in the morning, and low contrast is
+// the most common reason a thumbnail dies on a phone. So measure it: sample the
+// pixels actually sitting behind each piece of type and work out the real
+// contrast ratio, the same one the web accessibility guidelines use.
+
+function luminance(r, g, b) {
+  const f = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+function ratio(a, b) {
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function hexLuminance(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return luminance((n >> 16) & 255, (n >> 8) & 255, n & 255);
+}
+
+/**
+ * Sample behind a box and report the worst contrast found there. Thumbnails are
+ * read at a glance, so the worst patch is what matters, not the average.
+ */
+export function contrastBehind(ctx, box, colour, { samples = 40 } = {}) {
+  if (!box || box.w <= 0 || box.h <= 0) return null;
+  const want = hexLuminance(colour);
+  const cols = Math.ceil(Math.sqrt(samples));
+  let worst = Infinity;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < cols; j++) {
+      const x = Math.round(box.x + (box.w * (i + 0.5)) / cols);
+      const y = Math.round(box.y + (box.h * (j + 0.5)) / cols);
+      let px;
+      try {
+        px = ctx.getImageData(x, y, 1, 1).data;
+      } catch {
+        return null;
+      }
+      const here = ratio(want, luminance(px[0], px[1], px[2]));
+      if (here < worst) worst = here;
+    }
+  }
+  return worst === Infinity ? null : worst;
+}
+
+/**
+ * Judge a measured ratio. 4.5 is the usual readability floor for body text;
+ * thumbnail type is enormous, so the bar for "fine" sits lower, but anything
+ * under 3 will disappear at 320 pixels wide.
+ */
+export function readContrast(value) {
+  if (value == null) return { level: 'unknown', note: 'could not measure' };
+  if (value >= 4.5) return { level: 'good', note: `contrast ${value.toFixed(1)}:1, reads anywhere` };
+  if (value >= 3) return { level: 'ok', note: `contrast ${value.toFixed(1)}:1, fine at size but tight on a phone` };
+  return { level: 'poor', note: `contrast ${value.toFixed(1)}:1, this will vanish on a phone` };
+}
+
+/** Does any of the type stray under the duration badge or the progress bar? */
+export function coveredWarnings(boxes, width, height) {
+  const out = [];
+  for (const [name, area] of Object.entries(COVERED)) {
+    const a = { x: area.x * width, y: area.y * height, w: area.w * width, h: area.h * height };
+    for (const [what, box] of Object.entries(boxes)) {
+      if (!box) continue;
+      const hit = box.x < a.x + a.w && box.x + box.w > a.x && box.y < a.y + a.h && box.y + box.h > a.y;
+      if (hit) out.push(`the ${what} runs under ${name === 'duration' ? "the duration badge" : 'the progress bar'}`);
+    }
+  }
+  return out;
+}
