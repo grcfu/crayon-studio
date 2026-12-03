@@ -467,3 +467,42 @@ export function coveredWarnings(boxes, width, height) {
   }
   return out;
 }
+
+// -------------------------------------------------------------- sending it out
+// YouTube wants 1280x720 and refuses anything over 2MB. We compose at twice
+// that and shrink on the way out, which is what keeps the lettering crisp:
+// type drawn straight at 1280 wide always looks slightly soft by comparison.
+
+/** Shrink the working canvas to delivery size, with good resampling. */
+export function toOutput(canvas, { width = THUMB.out.width, height = THUMB.out.height } = {}) {
+  const out = document.createElement('canvas');
+  out.width = width;
+  out.height = height;
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(canvas, 0, 0, width, height);
+  return out;
+}
+
+export const MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Encode, stepping the quality down only as far as it takes to fit under
+ * YouTube's limit. PNG first when asked for, since it is lossless; if that is
+ * too heavy we fall back to JPEG rather than handing over a file that will be
+ * rejected.
+ */
+export async function encode(canvas, { format = 'jpeg', limit = MAX_BYTES } = {}) {
+  const blobOf = (type, q) => new Promise((done) => canvas.toBlob(done, type, q));
+  if (format === 'png') {
+    const png = await blobOf('image/png');
+    if (png && png.size <= limit) return { blob: png, type: 'png', quality: 1, bytes: png.size };
+  }
+  for (const q of [0.95, 0.92, 0.88, 0.84, 0.8, 0.74, 0.68]) {
+    const jpg = await blobOf('image/jpeg', q);
+    if (jpg && jpg.size <= limit) return { blob: jpg, type: 'jpg', quality: q, bytes: jpg.size };
+  }
+  const last = await blobOf('image/jpeg', 0.6);
+  return { blob: last, type: 'jpg', quality: 0.6, bytes: last ? last.size : 0 };
+}
