@@ -363,7 +363,10 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
 
   const shown = (state.blocks || []).filter((b) => !b.hidden && b.text);
   const laid = shown.map((b) => layoutBlock(ctx, b, width, height));
-  if (state.scrim) {
+  // there is nothing to darken against on bare paper, so the wash only makes
+  // sense once a photograph is behind the words
+  const hasPhoto = (state.layers || []).some((l) => !l.hidden);
+  if (state.scrim && hasPhoto) {
     const biggest = laid.filter((l) => !l.block.back).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     drawScrim(ctx, biggest || laid[0] || null, colours, width, height);
   }

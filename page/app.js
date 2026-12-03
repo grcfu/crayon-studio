@@ -1152,8 +1152,12 @@ async function downloadThumb(format) {
   const out = toOutput(work);
   const { blob, type, quality, bytes } = await encode(out, { format });
   if (!blob) return;
-  const first = T().blocks.find((b) => b.text) || { text: 'thumbnail' };
-  const name = first.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  // name the file after the headline, which is the biggest piece of writing on
+  // it, rather than whatever block happened to be added last
+  const headline = [...T().blocks].filter((b) => b.text && !b.back).sort((a, b) => b.size - a.size)[0]
+    || T().blocks.find((b) => b.text)
+    || { text: 'thumbnail' };
+  const name = headline.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   save(blob, `${name || 'thumbnail'}.${type}`);
   const kb = Math.round(bytes / 1024);
   $('tsize').textContent = type === 'png'
