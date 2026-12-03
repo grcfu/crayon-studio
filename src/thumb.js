@@ -54,20 +54,6 @@ export const PALETTES = {
 };
 
 /**
- * Where the type starts out. These are not cages: the text can be dragged
- * anywhere afterwards. They exist so a new thumbnail begins somewhere sensible
- * instead of in the middle of your face.
- *
- * Coordinates are fractions of the frame, so they survive any canvas size.
- */
-export const LAYOUTS = {
-  left: { label: 'text left', main: [0.06, 0.34], chip: [0.07, 0.74], align: 'left' },
-  right: { label: 'text right', main: [0.94, 0.34], chip: [0.93, 0.74], align: 'right' },
-  top: { label: 'text across the top', main: [0.5, 0.17], chip: [0.5, 0.84], align: 'center' },
-  bottom: { label: 'text low', main: [0.5, 0.7], chip: [0.5, 0.26], align: 'center' },
-};
-
-/**
  * YouTube covers two corners of every thumbnail: the duration badge sits in the
  * bottom right, and on anything part-watched a red progress bar runs along the
  * bottom edge. Keep words out of both.
@@ -101,11 +87,6 @@ export function inkStroke(points, { w = 9, rand = Math.random, wander = 1.6, tap
 // like twelve unrelated videos. So the font, the weights, the colours and the
 // outline are fixed here, and only the position and the words themselves move.
 
-const TYPE = {
-  main: { size: 0.145, line: 1.04, weight: 700, maxWidth: 0.88 },
-  chip: { size: 0.052, padX: 0.4, padY: 0.28, radius: 0.5 },
-};
-
 /**
  * How the words are held against the photo behind them.
  *   none     nothing at all, so the picture has to do the work
@@ -117,99 +98,6 @@ export const EDGES = {
   shadow: 'soft shadow',
   outline: 'outline',
 };
-
-/** Split the main line into "plain words" and the one accent word. */
-export function splitAccent(text, accent) {
-  const full = (text || '').trim();
-  const mark = (accent || '').trim().toLowerCase();
-  if (!full) return [];
-  if (!mark) return [{ text: full, accent: false }];
-  const low = full.toLowerCase();
-  const at = low.indexOf(mark);
-  if (at < 0) return [{ text: full, accent: false }];
-  const parts = [];
-  if (at > 0) parts.push({ text: full.slice(0, at), accent: false });
-  parts.push({ text: full.slice(at, at + mark.length), accent: true });
-  if (at + mark.length < full.length) parts.push({ text: full.slice(at + mark.length), accent: false });
-  return parts;
-}
-
-/** How wide a run of pieces is, at a given size. */
-function runWidth(ctx, pieces, size) {
-  ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
-  return pieces.reduce((w, p) => w + ctx.measureText(p.text).width, 0);
-}
-
-/**
- * Lay the main line out: shrink to fit, wrap onto a second line if the words
- * allow it, and hand back the pieces with their positions so the same geometry
- * can be drawn, hit-tested for dragging, and measured for contrast.
- */
-export function layoutMain(ctx, { text, accent, at, align, width, height, lines = 1, leading = TYPE.main.line }) {
-  const all = splitAccent(text, accent);
-  if (!all.length) return { rows: [], box: null };
-  const limit = width * TYPE.main.maxWidth;
-  let size = height * TYPE.main.size;
-
-  // break into rows first, then shrink whatever is still too wide
-  const rows = lines > 1 ? wrapPieces(ctx, all, lines, size, limit) : [all];
-  let widest = Math.max(...rows.map((r) => runWidth(ctx, r, size)));
-  if (widest > limit) size *= limit / widest;
-  widest = Math.max(...rows.map((r) => runWidth(ctx, r, size)));
-
-  const lineHeight = size * leading;
-  const placed = [];
-  let top = at[1];
-  rows.forEach((row, i) => {
-    const w = runWidth(ctx, row, size);
-    let x = align === 'right' ? at[0] - w : align === 'center' ? at[0] - w / 2 : at[0];
-    const y = top + i * lineHeight;
-    for (const piece of row) {
-      ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
-      const pw = ctx.measureText(piece.text).width;
-      placed.push({ ...piece, x, y, size, width: pw });
-      x += pw;
-    }
-  });
-
-  const left = align === 'right' ? at[0] - widest : align === 'center' ? at[0] - widest / 2 : at[0];
-  return {
-    rows: placed,
-    size,
-    box: { x: left, y: at[1] - size * 0.82, w: widest, h: lineHeight * rows.length + size * 0.2 },
-  };
-}
-
-/** Break pieces across rows without splitting the accent word in half. */
-function wrapPieces(ctx, pieces, lines, size, limit) {
-  const words = [];
-  for (const piece of pieces) {
-    for (const word of piece.text.split(/(\s+)/)) {
-      if (word.trim() || words.length) words.push({ text: word, accent: piece.accent });
-    }
-  }
-  const rows = [[]];
-  let w = 0;
-  ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
-  for (const word of words) {
-    const ww = ctx.measureText(word.text).width;
-    if (w + ww > limit && rows.length < lines && word.text.trim()) {
-      rows.push([]);
-      w = 0;
-    }
-    rows[rows.length - 1].push(word);
-    w += ww;
-  }
-  // glue neighbouring pieces of the same colour back together
-  return rows.map((row) =>
-    row.reduce((out, piece) => {
-      const last = out[out.length - 1];
-      if (last && last.accent === piece.accent) last.text += piece.text;
-      else out.push({ ...piece });
-      return out;
-    }, []),
-  );
-}
 
 // -------------------------------------------------------------- the drawing
 
@@ -233,18 +121,6 @@ function fit(box, width, height, edge = 0.012) {
     hold(box.x, mx, width - mx - box.w) - box.x,
     hold(box.y, my, height - my - box.h) - box.y,
   ];
-}
-
-/** The rounded sticker that carries the honest aside. */
-export function layoutChip(ctx, { text, at, align, height }) {
-  const line = (text || '').trim();
-  if (!line) return null;
-  const size = height * TYPE.chip.size;
-  ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
-  const w = ctx.measureText(line).width + size * TYPE.chip.padX * 2;
-  const h = size * (1 + TYPE.chip.padY * 2);
-  const x = align === 'right' ? at[0] - w : align === 'center' ? at[0] - w / 2 : at[0];
-  return { text: line, size, x, y: at[1], w, h, r: h * TYPE.chip.radius };
 }
 
 /**
@@ -320,48 +196,6 @@ function drawScrim(ctx, box, colours, width, height) {
   ctx.fillRect(0, 0, width, height);
 }
 
-/**
- * The main line.
- *
- * `weight` thickens the letters by stroking them in their own colour, which
- * turns the bold we have into something closer to a black without needing a
- * second font file. `edge` decides what holds the words against the photo.
- */
-function drawMain(ctx, placed, colours, height, { edge = 'none', weight = 0 } = {}) {
-  if (!placed.rows.length) return;
-  ctx.save();
-  ctx.textBaseline = 'alphabetic';
-  ctx.lineJoin = 'round';
-  ctx.miterLimit = 2;
-
-  if (edge === 'outline') {
-    for (const piece of placed.rows) {
-      ctx.font = `${TYPE.main.weight} ${piece.size}px ${FONT}`;
-      ctx.strokeStyle = colours.outline;
-      ctx.lineWidth = piece.size * (0.17 + weight);
-      ctx.strokeText(piece.text, piece.x, piece.y);
-    }
-  }
-  if (edge === 'shadow') {
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-    ctx.shadowBlur = height * 0.022;
-    ctx.shadowOffsetY = height * 0.006;
-  }
-  for (const piece of placed.rows) {
-    const colour = piece.accent ? colours.accent : colours.text;
-    ctx.font = `${TYPE.main.weight} ${piece.size}px ${FONT}`;
-    if (weight > 0) {
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = piece.size * weight;
-      ctx.strokeText(piece.text, piece.x, piece.y);
-    }
-    ctx.fillStyle = colour;
-    ctx.fillText(piece.text, piece.x, piece.y);
-    ctx.shadowColor = 'transparent';   // only the first pass carries it
-  }
-  ctx.restore();
-}
-
 /** Black or white on top, whichever can actually be read on this colour. */
 export function inkFor(background) {
   try {
@@ -373,42 +207,147 @@ export function inkFor(background) {
   }
 }
 
-function drawChip(ctx, chip, colours) {
-  if (!chip) return;
-  const back = chip.color || colours.chip;
+/** Flatten to grey. If it reads like this, the contrast is real. */
+// ------------------------------------------------------------------ blocks
+// Everything written on a thumbnail is a block: a headline, a second line in a
+// different colour, a little sticker. A sticker is simply a block that has
+// something filled in behind it. One idea instead of two means no wrapping, no
+// line spacing and no retyping a word to colour it: you make another block and
+// put it where you want it.
+
+/** A new block, with sensible things already filled in. */
+export function newBlock(kind = 'text', over = {}) {
+  const sticker = kind === 'sticker';
+  return {
+    id: `b${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
+    text: sticker ? 'new sticker' : 'new text',
+    size: sticker ? 0.055 : 0.145,      // share of the frame's height
+    color: sticker ? '#3a2a1c' : '#ffffff',
+    back: sticker ? '#fffdf6' : null,   // null means no pill behind it
+    weight: sticker ? 0 : 0.05,         // how much the letters are thickened
+    tilt: sticker ? -3 : 0,             // degrees
+    arch: 0,                            // degrees of curve, negative bends down
+    edge: 'none',
+    at: sticker ? [0.08, 0.76] : [0.07, 0.34],
+    locked: false,
+    hidden: false,
+    ...over,
+  };
+}
+
+const PILL = { padX: 0.4, padY: 0.28, radius: 0.5 };
+
+/** Where a block sits and how big it is, without drawing anything yet. */
+export function layoutBlock(ctx, block, width, height) {
+  const size = Math.max(8, block.size * height);
+  ctx.font = `700 ${size}px ${FONT}`;
+  const textWidth = ctx.measureText(block.text || '').width;
+  const padX = block.back ? size * PILL.padX : 0;
+  const padY = block.back ? size * PILL.padY : 0;
+  const w = textWidth + padX * 2;
+  const h = size + padY * 2;
+  const box = { x: block.at[0] * width, y: block.at[1] * height, w, h };
+  const [dx, dy] = fit(box, width, height);
+  box.x += dx;
+  box.y += dy;
+  return { id: block.id, ...box, size, padX, padY, textWidth, block };
+}
+
+/** Lay the letters out around a circle, for a block that arches. */
+function archPlacement(ctx, text, size, arch, w) {
+  const total = (arch * Math.PI) / 180;
+  const radius = w / Math.abs(total);
+  const chars = [...text];
+  const widths = chars.map((c) => ctx.measureText(c).width);
+  let along = 0;
+  return chars.map((ch, i) => {
+    const mid = along + widths[i] / 2;
+    along += widths[i];
+    const angle = (mid / w - 0.5) * total;
+    return {
+      ch,
+      angle,
+      x: Math.sin(angle) * radius,
+      y: (1 - Math.cos(angle)) * radius * (arch > 0 ? 1 : -1),
+    };
+  });
+}
+
+/** Draw one block: its pill if it has one, then its words. */
+function drawBlock(ctx, laid, colours, height) {
+  const b = laid.block;
+  if (!b.text) return;
   ctx.save();
-  if (chip.angle) {
-    ctx.translate(chip.x + chip.w / 2, chip.y + chip.h / 2);
-    ctx.rotate((chip.angle * Math.PI) / 180);
-    ctx.translate(-(chip.x + chip.w / 2), -(chip.y + chip.h / 2));
+  if (b.tilt) {
+    ctx.translate(laid.x + laid.w / 2, laid.y + laid.h / 2);
+    ctx.rotate((b.tilt * Math.PI) / 180);
+    ctx.translate(-(laid.x + laid.w / 2), -(laid.y + laid.h / 2));
   }
-  ctx.beginPath();
-  ctx.roundRect(chip.x, chip.y, chip.w, chip.h, chip.r);
-  ctx.fillStyle = back;
-  ctx.fill();
-  if (chip.edged) {
+
+  if (b.back) {
+    ctx.beginPath();
+    ctx.roundRect(laid.x, laid.y, laid.w, laid.h, laid.h * PILL.radius);
+    ctx.fillStyle = b.back;
+    ctx.fill();
+    if (b.edge === 'outline') {
+      ctx.strokeStyle = colours.outline;
+      ctx.lineWidth = Math.max(2, laid.size * 0.1);
+      ctx.stroke();
+    }
+  }
+
+  ctx.font = `700 ${laid.size}px ${FONT}`;
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  const ink = b.back ? inkFor(b.back) : b.color;
+  const baseX = laid.x + laid.padX;
+  const baseY = laid.y + laid.padY + laid.size * 0.79;
+
+  const lay = (paint) => {
+    if (b.arch) {
+      const spots = archPlacement(ctx, b.text, laid.size, b.arch, laid.textWidth);
+      const cx = baseX + laid.textWidth / 2;
+      for (const spot of spots) {
+        ctx.save();
+        ctx.translate(cx + spot.x, baseY + spot.y);
+        ctx.rotate(spot.angle);
+        paint(spot.ch, -ctx.measureText(spot.ch).width / 2, 0);
+        ctx.restore();
+      }
+    } else {
+      paint(b.text, baseX, baseY);
+    }
+  };
+
+  if (!b.back && b.edge === 'outline') {
     ctx.strokeStyle = colours.outline;
-    ctx.lineWidth = Math.max(2, chip.size * 0.1);
-    ctx.stroke();
+    ctx.lineWidth = laid.size * (0.17 + (b.weight || 0));
+    lay((t, x, y) => ctx.strokeText(t, x, y));
   }
-  ctx.fillStyle = inkFor(back);
-  ctx.font = `${TYPE.main.weight} ${chip.size}px ${FONT}`;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(chip.text, chip.x + chip.size * TYPE.chip.padX, chip.y + chip.h / 2 + chip.size * 0.04);
+  if (!b.back && b.edge === 'shadow') {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = height * 0.022;
+    ctx.shadowOffsetY = height * 0.006;
+  }
+  if (b.weight > 0) {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = laid.size * b.weight;
+    lay((t, x, y) => ctx.strokeText(t, x, y));
+  }
+  ctx.fillStyle = ink;
+  lay((t, x, y) => ctx.fillText(t, x, y));
   ctx.restore();
 }
 
 /**
  * Compose the whole thing.
  *
- * Draw order matters: paper, then each layer bottom to top with its own drawn
- * edge, then the scrim, then the words on top of everything. The guides are
- * only ever drawn on screen, never into an export.
+ * Pictures from the back forwards, then the darkening, then the blocks, also
+ * back to front. Guides are only ever drawn on screen, never into an export.
  */
 export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.height, guides = false } = {}) {
   const colours = PALETTES[state.palette] || PALETTES.punch;
-  const spot = LAYOUTS[state.layout] || LAYOUTS.left;
-
   ctx.save();
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = colours.paper;
@@ -422,63 +361,20 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     if (layer.cut && layer.outline) drawInkEdge(ctx, layer, colours.pen, width, height);
   }
 
-  const at = (key) => {
-    const nudge = (state.nudge && state.nudge[key]) || [0, 0];
-    return [(spot[key][0] + nudge[0]) * width, (spot[key][1] + nudge[1]) * height];
-  };
-  const mainArgs = {
-    text: state.main,
-    accent: state.accent,
-    at: at('main'),
-    align: spot.align,
-    width,
-    height,
-    lines: state.mainLines || 1,
-    leading: state.leading || undefined,
-  };
-  let main = layoutMain(ctx, mainArgs);
-  const [mdx, mdy] = fit(main.box, width, height);
-  if (mdx || mdy) {
-    mainArgs.at = [mainArgs.at[0] + mdx, mainArgs.at[1] + mdy];
-    main = layoutMain(ctx, mainArgs);
+  const shown = (state.blocks || []).filter((b) => !b.hidden && b.text);
+  const laid = shown.map((b) => layoutBlock(ctx, b, width, height));
+  if (state.scrim) {
+    const biggest = laid.filter((l) => !l.block.back).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    drawScrim(ctx, biggest || laid[0] || null, colours, width, height);
   }
-  // every sticker carries its own offset, so they can be scattered about the
-  // picture the way the ones on real thumbnails are
-  const stickers = (state.stickers || []).map((sticker, i) => {
-    const nudge = (state.nudge && state.nudge[`sticker:${sticker.id}`]) || [0, 0];
-    const stack = [spot.chip[0] + nudge[0], spot.chip[1] + nudge[1] - i * 0.105];
-    const laid = layoutChip(ctx, {
-      text: sticker.text,
-      at: [stack[0] * width, stack[1] * height],
-      align: spot.align,
-      height,
-    });
-    if (!laid) return null;
-    const [dx, dy] = fit(laid, width, height);
-    return {
-      id: sticker.id,
-      ...laid,
-      x: laid.x + dx,
-      y: laid.y + dy,
-      color: sticker.color,
-      edged: !!state.stickerEdge,
-      // each one leans a different way, so a row of them looks placed by hand
-      // rather than stamped down the side
-      angle: (state.tilt || 0) * (i % 2 ? 1 : -1) * (0.6 + ((i * 37) % 7) / 10),
-    };
-  }).filter(Boolean);
-
-  if (state.scrim) drawScrim(ctx, main.box, colours, width, height);
-  drawMain(ctx, main, colours, height, { edge: state.edge, weight: state.weight || 0 });
-  for (const sticker of stickers) drawChip(ctx, sticker, colours);
+  for (const one of [...laid].reverse()) drawBlock(ctx, one, colours, height);
 
   if (state.grayscale) toGray(ctx, width, height);
   if (guides) drawGuides(ctx, width, height);
   ctx.restore();
-  return { main, stickers };
+  return { blocks: laid };
 }
 
-/** Flatten to grey. If it reads like this, the contrast is real. */
 function toGray(ctx, width, height) {
   const data = ctx.getImageData(0, 0, width, height);
   const d = data.data;
