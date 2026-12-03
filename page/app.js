@@ -957,3 +957,72 @@ $('preview').addEventListener('wheel', (e) => {
   buildLayers();
   drawThumbnail();
 }, { passive: false });
+
+// ---- the thumbnail's own controls
+
+const thumbText = (id, key) => {
+  const box = $(id);
+  if (box) box.oninput = (e) => { state.thumb[key] = e.target.value; drawThumbnail(); };
+};
+thumbText('tmain', 'main');
+thumbText('taccent', 'accent');
+thumbText('tchip', 'chip');
+
+const thumbChoice = (id, apply) => {
+  const box = $(id);
+  if (!box) return;
+  box.querySelectorAll('.choice').forEach((b) => {
+    b.onclick = () => {
+      box.querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+      apply(b.dataset.v);
+      drawThumbnail();
+    };
+  });
+};
+thumbChoice('tlayout', (v) => {
+  state.thumb.layout = v;
+  state.thumb.nudge = {};     // a new starting point means starting fresh
+});
+thumbChoice('tpalette', (v) => (state.thumb.palette = v));
+
+const thumbCheck = (id, key) => {
+  const box = $(id);
+  if (box) box.onchange = (e) => { state.thumb[key] = e.target.checked; drawThumbnail(); };
+};
+thumbCheck('tscrim', 'scrim');
+thumbCheck('tgray', 'grayscale');
+thumbCheck('tguides', 'guides');
+
+if ($('tphoto')) {
+  $('tphoto').onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    await addPhotos(files);
+    // a png that already has transparency gets its edge traced straight away
+    for (const layer of state.thumb.layers) {
+      if (!layer.cut && !layer.cutImage && /\.png$/i.test(layer.name)) {
+        if (await traceExisting(layer)) { buildLayers(); drawThumbnail(); }
+      }
+    }
+  };
+}
+
+/** Send the thumbnail out at 1280x720, guides never included. */
+async function downloadThumb(format) {
+  const t = state.thumb;
+  drawThumb(wctx, thumbState({ guides: false }), { guides: false });
+  const out = toOutput(work);
+  const { blob, type, quality, bytes } = await encode(out, { format });
+  if (!blob) return;
+  const name = (t.main || 'thumbnail').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  save(blob, `${name || 'thumbnail'}.${type}`);
+  const kb = Math.round(bytes / 1024);
+  $('tsize').textContent =
+    type === 'png'
+      ? `1280×720 png · ${kb} kb`
+      : `1280×720 jpg at ${Math.round(quality * 100)}% · ${kb} kb, under youtube's 2mb`;
+  drawThumbnail();
+}
+
+if ($('tjpg')) $('tjpg').onclick = () => downloadThumb('jpeg');
+if ($('tpng')) $('tpng').onclick = () => downloadThumb('png');
