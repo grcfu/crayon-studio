@@ -306,3 +306,79 @@ function drawChip(ctx, chip, colours) {
   ctx.fillText(chip.text, chip.x + chip.size * TYPE.chip.padX, chip.y + chip.h / 2 + chip.size * 0.04);
   ctx.restore();
 }
+
+/**
+ * Compose the whole thing.
+ *
+ * Draw order matters: paper, then each layer bottom to top with its own drawn
+ * edge, then the scrim, then the words on top of everything. The guides are
+ * only ever drawn on screen, never into an export.
+ */
+export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.height, guides = false } = {}) {
+  const colours = PALETTES[state.palette] || PALETTES.punch;
+  const spot = LAYOUTS[state.layout] || LAYOUTS.left;
+
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = colours.paper;
+  ctx.fillRect(0, 0, width, height);
+
+  for (const layer of state.layers || []) {
+    if (layer.hidden) continue;
+    drawPhoto(ctx, layer, width, height);
+    if (layer.cut && layer.outline) drawInkEdge(ctx, layer, colours.pen, width, height);
+  }
+
+  if (state.scrim) drawScrim(ctx, state, colours, width, height);
+
+  const at = (key) => {
+    const nudge = (state.nudge && state.nudge[key]) || [0, 0];
+    return [(spot[key][0] + nudge[0]) * width, (spot[key][1] + nudge[1]) * height];
+  };
+  const main = layoutMain(ctx, {
+    text: state.main,
+    accent: state.accent,
+    at: at('main'),
+    align: spot.align,
+    width,
+    height,
+    lines: state.mainLines || 1,
+  });
+  const chip = layoutChip(ctx, { text: state.chip, at: at('chip'), align: spot.align, height });
+  drawMain(ctx, main, colours, height);
+  drawChip(ctx, chip, colours);
+
+  if (state.grayscale) toGray(ctx, width, height);
+  if (guides) drawGuides(ctx, width, height);
+  ctx.restore();
+  return { main, chip };
+}
+
+/** Flatten to grey. If it reads like this, the contrast is real. */
+function toGray(ctx, width, height) {
+  const data = ctx.getImageData(0, 0, width, height);
+  const d = data.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    d[i] = d[i + 1] = d[i + 2] = g;
+  }
+  ctx.putImageData(data, 0, 0);
+}
+
+/** What YouTube covers up, shown only on screen. */
+function drawGuides(ctx, width, height) {
+  ctx.save();
+  ctx.setLineDash([width * 0.012, width * 0.009]);
+  ctx.lineWidth = Math.max(2, width * 0.0025);
+  ctx.strokeStyle = '#b5542f';
+  ctx.fillStyle = 'rgba(181, 84, 47, 0.16)';
+  for (const area of Object.values(COVERED)) {
+    const x = area.x * width;
+    const y = area.y * height;
+    const w = area.w * width;
+    const h = area.h * height;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+  }
+  ctx.restore();
+}
