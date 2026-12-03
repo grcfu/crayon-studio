@@ -22,6 +22,7 @@
   <section id="stage">
     <div id="screen">
       <canvas id="preview" width="1920" height="1080"></canvas>
+      <div id="snaplines" class="only-thumb"></div>
       <div id="building"><div id="building-bar"></div><span id="building-text">warming up the pens…</span></div>
     </div>
     <div id="phonebox" class="only-thumb">
@@ -82,50 +83,34 @@
 
     <details open class="only-thumb">
       <summary>thumbnail</summary>
-      <label>the words across it</label>
-      <input id="tmain" type="text" value="finals week at washu" spellcheck="false">
-      <label>which part is the yellow one</label>
-      <input id="taccent" type="text" value="at washu" spellcheck="false">
-      <label>how thick the letters are</label>
-      <input id="tweight" type="range" min="0" max="0.1" step="0.005" value="0.05">
-      <label>space between the lines</label>
-      <input id="tleading" type="range" min="0.8" max="1.6" step="0.02" value="1.04">
-      <label>what holds the words against the photo</label>
-      <div class="choices" id="tedge">
-        <button class="choice on" data-v="none">nothing</button>
-        <button class="choice" data-v="shadow">soft shadow</button>
-        <button class="choice" data-v="outline">outline</button>
+      <div class="addrow">
+        <button id="taddtext" class="add">add text</button>
+        <button id="taddsticker" class="add">add sticker</button>
+        <button id="taddpic" class="add">add picture</button>
+        <button id="tundo" class="add undo" title="undo (cmd+z)">&#8630;</button>
       </div>
-      <label>stickers</label>
-      <div id="tstickers"></div>
-      <div class="row"><button id="taddchip" class="big ghost">add a sticker</button></div>
-      <label>how much the stickers lean</label>
-      <input id="ttilt" type="range" min="0" max="8" step="0.5" value="3">
-      <label class="checkline"><input id="tstickeredge" type="checkbox"> draw an edge round the stickers</label>
-      <label>where the words start</label>
-      <div class="choices" id="tlayout">
-        <button class="choice on" data-v="left">left</button>
-        <button class="choice" data-v="right">right</button>
-        <button class="choice" data-v="top">top</button>
-        <button class="choice" data-v="bottom">low</button>
-      </div>
-      <p class="hint"><strong>drag the words and stickers straight on the picture</strong> to put them anywhere you like. these four are only starting points, and picking one will not undo what you have moved. the font, sizes and colours stay put so every thumbnail still matches.</p>
+      <input id="tphoto" type="file" accept="image/*" multiple hidden>
+      <label>what&rsquo;s on it</label>
+      <div id="titems"></div>
+      <p class="hint">top of the list is the front. click anything here or on the picture to work on it. drag it, or nudge with the arrow keys.</p>
+      <p id="tbusy" class="hint"></p>
+    </details>
+
+    <details open class="only-thumb" id="selbox">
+      <summary id="selname">nothing selected</summary>
+      <div id="tsel"></div>
+    </details>
+
+    <details open class="only-thumb">
+      <summary>the whole thumbnail</summary>
       <label>colours</label>
       <div class="choices" id="tpalette">
         <button class="choice on" data-v="punch">punchy</button>
         <button class="choice" data-v="brand">soft</button>
       </div>
-      <label class="checkline"><input id="tscrim" type="checkbox" checked> darken behind the words</label>
+      <label class="checkline"><input id="tscrim" type="checkbox" checked> darken behind the biggest words</label>
       <label class="checkline"><input id="tgray" type="checkbox"> show it in grey (contrast check)</label>
       <label class="checkline"><input id="tguides" type="checkbox" checked> show what youtube covers up</label>
-    </details>
-
-    <details open class="only-thumb">
-      <summary>pictures</summary>
-      <input id="tphoto" type="file" accept="image/*" multiple>
-      <p class="hint">add as many as you like. the top of this list is the front of the picture.</p>
-      <div id="tlayers"></div>
-      <div id="tbusy" class="hint"></div>
     </details>
 
     <details open class="only-thumb">

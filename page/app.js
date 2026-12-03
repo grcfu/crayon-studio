@@ -6,7 +6,10 @@ import { still, FRAME } from '../src/still.js';
 import { frames } from '../src/frames.js';
 import { GROUPS, defaultSound, trigger, renderMix, toWav } from './sound.js';
 import { banner, BANNER } from '../src/banner.js';
-import { drawThumb, THUMB, LAYOUTS, PALETTES, contrastBehind, readContrast, coveredWarnings, toOutput, encode } from '../src/thumb.js';
+import {
+  drawThumb, newBlock, layoutBlock, THUMB, PALETTES, EDGES, inkFor,
+  contrastBehind, readContrast, coveredWarnings, toOutput, encode,
+} from '../src/thumb.js';
 import { cutOut, readImage, toCanvas, traceAlpha } from './cutout.js';
 import * as vault from './vault.js';
 
@@ -40,21 +43,12 @@ const state = {
   banner: { name: 'grace fu', guide: true, gesture: 'boba', side: 'right', big: false },
   end: { text: 'thanks for watching', layout: 'subscribe' },
   thumb: {
-    main: 'finals week at washu',
-    accent: 'at washu',
-    stickers: [{ id: 's1', text: 'hour 11 :/', color: '#fffdf6' }],
-    weight: 0.05,
-    leading: 1.04,
-    edge: 'none',
-    stickerEdge: false,
-    tilt: 3,
-    layout: 'left',
     palette: 'punch',
     scrim: true,
     grayscale: false,
     guides: true,
-    layers: [],      // front of the picture first, as the list shows them
-    nudge: {},       // how far the words have been dragged from the preset
+    blocks: [],      // everything written on it, front of the picture first
+    layers: [],      // the photographs, likewise
   },
 };
 let mode = 'intro';
@@ -691,10 +685,15 @@ rebuild().then(() => {
   window.__ready = true;
 });
 
+
 // ------------------------------------------------------------- the thumbnail
-// Everything here composes at 2560x1440 on an off-screen canvas, which is then
-// shown in the preview, shrunk into the phone-sized one, and measured. The
-// photos never leave the browser: nothing is uploaded and nothing is written
+// Everything on a thumbnail is either a block of writing or a photograph, and
+// both behave the same way: they sit in one list, front of the picture at the
+// top, and whichever one is selected gets its own controls underneath. Nothing
+// that belongs to one item is ever shown while a different item is selected,
+// which is what stops the panel turning into a wall of sliders.
+//
+// Photos never leave the browser: nothing is uploaded and nothing is written
 // into the repo.
 
 const work = document.createElement('canvas');
@@ -702,71 +701,332 @@ work.width = THUMB.width;
 work.height = THUMB.height;
 const wctx = work.getContext('2d', { willReadFrequently: true });
 
-// a second canvas with the words left off, so contrast is measured against
-// what is actually behind them rather than against the words themselves
+// a second canvas with the writing left off, so contrast is measured against
+// what is actually behind the words rather than against the words themselves
 const under = document.createElement('canvas');
 under.width = THUMB.width;
 under.height = THUMB.height;
 const uctx = under.getContext('2d', { willReadFrequently: true });
 
-let lastLayout = null;
-
-function thumbState(extra = {}) {
-  return { ...state.thumb, ...extra };
-}
-
-function drawThumbnail() {
-  const t = state.thumb;
-  lastLayout = drawThumb(wctx, thumbState(), { guides: t.guides });
-  ctx.clearRect(0, 0, PREVIEW.width, PREVIEW.height);
-  ctx.drawImage(work, 0, 0, PREVIEW.width, PREVIEW.height);
-
-  const phone = $('phone');
-  const pctx = phone.getContext('2d');
-  pctx.imageSmoothingQuality = 'high';
-  pctx.clearRect(0, 0, phone.width, phone.height);
-  pctx.drawImage(work, 0, 0, phone.width, phone.height);
-
-  report();
-}
-
-/** Measure the contrast behind the words, and say what youtube will cover. */
-function report() {
-  const box = $('readout');
-  if (!box || !lastLayout) return;
-  const t = state.thumb;
-  const colours = PALETTES[t.palette] || PALETTES.punch;
-  drawThumb(uctx, thumbState({ main: '', stickers: [], grayscale: false }), { guides: false });
-
-  const lines = [];
-  const value = contrastBehind(uctx, lastLayout.main.box, colours.text);
-  const verdict = readContrast(value);
-  lines.push(`<div class="verdict ${verdict.level}">${verdict.note}</div>`);
-
-  const boxes = { words: lastLayout.main.box };
-  lastLayout.stickers.forEach((sticker, i) => { boxes[`sticker ${i + 1}`] = sticker; });
-  const covered = coveredWarnings(boxes, THUMB.width, THUMB.height);
-  for (const warning of covered) lines.push(`<div class="verdict warn">${warning}</div>`);
-  if (!t.layers.length) lines.push('<div class="verdict">add a picture to get started</div>');
-  box.innerHTML = lines.join('');
-}
-
-// ---- the pictures
-
+let laidOut = null;      // where everything ended up, from the last draw
+let picked = null;       // the id of whatever is selected
 let layerId = 0;
+
+const T = () => state.thumb;
+const blockById = (id) => T().blocks.find((b) => b.id === id);
+const layerById = (id) => T().layers.find((l) => l.id === id);
+const selected = () => blockById(picked) || layerById(picked) || null;
 
 function busy(line) {
   const box = $('tbusy');
   if (box) box.textContent = line || '';
 }
 
-/** Add photos as layers, newest at the front. */
+function drawThumbnail() {
+  laidOut = drawThumb(wctx, T(), { guides: T().guides });
+  ctx.clearRect(0, 0, PREVIEW.width, PREVIEW.height);
+  ctx.drawImage(work, 0, 0, PREVIEW.width, PREVIEW.height);
+  if (picked) markSelected();
+
+  const phone = $('phone');
+  if (phone) {
+    const pctx = phone.getContext('2d');
+    pctx.imageSmoothingQuality = 'high';
+    pctx.clearRect(0, 0, phone.width, phone.height);
+    pctx.drawImage(work, 0, 0, phone.width, phone.height);
+  }
+  report();
+}
+
+/** A thin box round whatever is being worked on. */
+function markSelected() {
+  const laid = laidOut.blocks.find((b) => b.id === picked);
+  if (!laid) return;
+  const k = PREVIEW.width / THUMB.width;
+  ctx.save();
+  ctx.strokeStyle = '#b5542f';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([7, 5]);
+  ctx.strokeRect((laid.x - 8) * k, (laid.y - 8) * k, (laid.w + 16) * k, (laid.h + 16) * k);
+  ctx.restore();
+}
+
+/** Measure the contrast behind every block, and say what youtube will cover. */
+function report() {
+  const box = $('readout');
+  if (!box || !laidOut) return;
+  drawThumb(uctx, { ...T(), blocks: [], grayscale: false }, { guides: false });
+
+  const lines = [];
+  let worst = null;
+  for (const laid of laidOut.blocks) {
+    if (laid.block.back) continue;        // a pill carries its own background
+    const value = contrastBehind(uctx, laid, laid.block.color);
+    if (value != null && (worst === null || value < worst.value)) worst = { value, laid };
+  }
+  if (worst) {
+    const verdict = readContrast(worst.value);
+    const which = laidOut.blocks.length > 1 ? ` (${worst.laid.block.text.slice(0, 18)})` : '';
+    lines.push(`<div class="verdict ${verdict.level}">${verdict.note}${which}</div>`);
+  }
+  const boxes = {};
+  for (const laid of laidOut.blocks) boxes[`"${laid.block.text.slice(0, 14)}"`] = laid;
+  for (const warning of coveredWarnings(boxes, THUMB.width, THUMB.height)) {
+    lines.push(`<div class="verdict warn">${warning}</div>`);
+  }
+  if (!T().layers.length) lines.push('<div class="verdict">add a picture to get started</div>');
+  box.innerHTML = lines.join('');
+}
+
+// ---- the list of what is on it
+
+function buildItems() {
+  const box = $('titems');
+  if (!box) return;
+  box.innerHTML = '';
+  const rows = [
+    ...T().blocks.map((b) => ({ kind: b.back ? 'sticker' : 'text', thing: b })),
+    ...T().layers.map((l) => ({ kind: 'picture', thing: l })),
+  ];
+  if (!rows.length) {
+    box.innerHTML = '<p class="hint">nothing on it yet. add some text or a picture.</p>';
+    return;
+  }
+  for (const { kind, thing } of rows) {
+    const row = document.createElement('div');
+    row.className = 'item' + (thing.id === picked ? ' on' : '');
+    const mark = kind === 'picture' ? '▣' : kind === 'sticker' ? '◖' : 'T';
+    row.innerHTML = `
+      <span class="kind">${mark}</span>
+      <span class="what"></span>
+      <button class="pin lock" title="lock">${thing.locked ? '🔒' : '🔓'}</button>
+      <button class="pin eye" title="hide">${thing.hidden ? '◌' : '◉'}</button>
+      <button class="pin kill" title="remove">×</button>`;
+    row.querySelector('.what').textContent = kind === 'picture' ? thing.name : thing.text || '(empty)';
+    row.querySelector('.lock').classList.toggle('set', !!thing.locked);
+    row.querySelector('.eye').classList.toggle('set', !thing.hidden);
+    row.onclick = (e) => {
+      if (e.target.closest('.pin')) return;
+      select(thing.id);
+    };
+    row.querySelector('.lock').onclick = () => { remember(); thing.locked = !thing.locked; buildItems(); };
+    row.querySelector('.eye').onclick = () => { remember(); thing.hidden = !thing.hidden; buildItems(); drawThumbnail(); };
+    row.querySelector('.kill').onclick = () => {
+      remember();
+      const list = kind === 'picture' ? T().layers : T().blocks;
+      list.splice(list.indexOf(thing), 1);
+      if (picked === thing.id) picked = null;
+      buildItems();
+      buildSelected();
+      drawThumbnail();
+    };
+    box.appendChild(row);
+  }
+}
+
+function select(id) {
+  picked = id;
+  buildItems();
+  buildSelected();
+  drawThumbnail();
+}
+
+// ---- the controls for whatever is selected
+// Built fresh each time so only the right ones are ever on screen.
+
+/** A slider with a box beside it you can read and type into. */
+function slider(label, { min, max, step, value, decimals = 2, onChange }) {
+  const wrap = document.createElement('div');
+  const name = document.createElement('label');
+  name.textContent = label;
+  const pair = document.createElement('div');
+  pair.className = 'pair';
+  const range = document.createElement('input');
+  range.type = 'range';
+  Object.assign(range, { min, max, step, value });
+  const num = document.createElement('input');
+  num.type = 'text';
+  num.className = 'num';
+  num.value = Number(value).toFixed(decimals);
+  const push = (v, fromBox) => {
+    const held = Math.min(max, Math.max(min, Number(v)));
+    if (Number.isNaN(held)) return;
+    range.value = held;
+    if (!fromBox) num.value = held.toFixed(decimals);
+    onChange(held);
+  };
+  range.oninput = (e) => push(e.target.value, false);
+  num.onchange = (e) => push(e.target.value, false);
+  num.oninput = (e) => { if (/^-?\d*\.?\d*$/.test(e.target.value) && e.target.value !== '') push(e.target.value, true); };
+  pair.append(range, num);
+  wrap.append(name, pair);
+  return wrap;
+}
+
+const SWATCHES = ['#ffffff', '#fbf5e6', '#f6e29a', '#ffd23f', '#a9c6e8', '#1f2b4d', '#6a4630', '#2b2b31', '#c2697a'];
+
+/** A row of palette colours, a picker, and the hex you can copy or type. */
+function colourRow(label, value, onPick) {
+  const wrap = document.createElement('div');
+  const name = document.createElement('label');
+  name.textContent = label;
+  const wells = document.createElement('div');
+  wells.className = 'wells';
+  for (const colour of SWATCHES) {
+    const dot = document.createElement('button');
+    dot.className = 'swatch' + (colour.toLowerCase() === String(value).toLowerCase() ? ' on' : '');
+    dot.style.background = colour;
+    dot.title = colour;
+    dot.onclick = () => onPick(colour);
+    wells.appendChild(dot);
+  }
+  const well = document.createElement('input');
+  well.type = 'color';
+  well.value = /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#ffffff';
+  const hex = document.createElement('input');
+  hex.type = 'text';
+  hex.className = 'hex';
+  hex.maxLength = 7;
+  hex.value = well.value;
+  well.oninput = (e) => { hex.value = e.target.value; onPick(e.target.value); };
+  hex.oninput = (e) => {
+    const typed = e.target.value.trim();
+    if (/^#[0-9a-f]{6}$/i.test(typed)) { well.value = typed; onPick(typed); }
+  };
+  wells.append(well, hex);
+  wrap.append(name, wells);
+  return wrap;
+}
+
+/** Fill the selected-item panel with the right controls for what is selected. */
+function buildSelected() {
+  const box = $('tsel');
+  const title = $('selname');
+  if (!box || !title) return;
+  box.innerHTML = '';
+  const thing = selected();
+  if (!thing) {
+    title.textContent = 'nothing selected';
+    box.innerHTML = '<p class="hint">pick something from the list, or click it on the picture.</p>';
+    return;
+  }
+  const isBlock = !!blockById(picked);
+  const touched = () => { buildItems(); drawThumbnail(); };
+
+  if (isBlock) {
+    const b = thing;
+    title.textContent = b.back ? `sticker · ${b.text.slice(0, 18)}` : `text · ${b.text.slice(0, 18)}`;
+
+    const words = document.createElement('label');
+    words.textContent = 'the words';
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.spellcheck = false;
+    field.value = b.text;
+    field.oninput = (e) => { b.text = e.target.value; title.textContent = (b.back ? 'sticker · ' : 'text · ') + e.target.value.slice(0, 18); touched(); };
+    field.onfocus = () => remember();
+    box.append(words, field);
+
+    box.append(slider('size', { min: 0.02, max: 0.4, step: 0.002, value: b.size, decimals: 3,
+      onChange: (v) => { b.size = v; drawThumbnail(); } }));
+    box.append(colourRow('colour of the letters', b.color, (c) => { remember(); b.color = c; buildSelected(); drawThumbnail(); }));
+
+    const pill = document.createElement('label');
+    pill.className = 'checkline';
+    const pillBox = document.createElement('input');
+    pillBox.type = 'checkbox';
+    pillBox.checked = !!b.back;
+    pillBox.onchange = (e) => {
+      remember();
+      b.back = e.target.checked ? '#fffdf6' : null;
+      buildSelected();
+      touched();
+    };
+    pill.append(pillBox, document.createTextNode(' fill something in behind it'));
+    box.append(pill);
+    if (b.back) {
+      box.append(colourRow('what it is filled with', b.back, (c) => { remember(); b.back = c; buildSelected(); drawThumbnail(); }));
+      const note = document.createElement('p');
+      note.className = 'hint';
+      note.textContent = `the letters go ${inkFor(b.back) === '#fffdf6' ? 'cream' : 'dark'} on this, so they always read.`;
+      box.append(note);
+    }
+
+    box.append(slider('how thick the letters are', { min: 0, max: 0.1, step: 0.005, value: b.weight,
+      onChange: (v) => { b.weight = v; drawThumbnail(); } }));
+    box.append(slider('how much it leans', { min: -12, max: 12, step: 0.5, value: b.tilt, decimals: 1,
+      onChange: (v) => { b.tilt = v; drawThumbnail(); } }));
+    box.append(slider('how much it arches', { min: -60, max: 60, step: 1, value: b.arch, decimals: 0,
+      onChange: (v) => { b.arch = v; drawThumbnail(); } }));
+
+    const edgeLabel = document.createElement('label');
+    edgeLabel.textContent = 'what holds it against the photo';
+    const edges = document.createElement('div');
+    edges.className = 'choices';
+    for (const [key, name] of Object.entries(EDGES)) {
+      const pickEdge = document.createElement('button');
+      pickEdge.className = 'choice' + (b.edge === key ? ' on' : '');
+      pickEdge.textContent = name;
+      pickEdge.onclick = () => { remember(); b.edge = key; buildSelected(); drawThumbnail(); };
+      edges.appendChild(pickEdge);
+    }
+    box.append(edgeLabel, edges);
+
+    const acts = document.createElement('div');
+    acts.className = 'row';
+    const copy = document.createElement('button');
+    copy.className = 'big ghost';
+    copy.textContent = 'duplicate it';
+    copy.onclick = () => {
+      remember();
+      const twin = { ...JSON.parse(JSON.stringify(b)), id: newBlock().id, at: [b.at[0] + 0.03, b.at[1] + 0.06] };
+      T().blocks.splice(T().blocks.indexOf(b), 0, twin);
+      select(twin.id);
+    };
+    acts.append(copy);
+    box.append(acts);
+    return;
+  }
+
+  // a photograph
+  const layer = thing;
+  title.textContent = `picture · ${layer.name}`;
+  const cut = document.createElement('label');
+  cut.className = 'checkline';
+  const cutBox = document.createElement('input');
+  cutBox.type = 'checkbox';
+  cutBox.checked = !!layer.cut;
+  cutBox.onchange = (e) => {
+    if (e.target.checked) cutLayer(layer);
+    else { remember(); layer.cut = false; touched(); }
+  };
+  cut.append(cutBox, document.createTextNode(' lift it off its background'));
+
+  const line = document.createElement('label');
+  line.className = 'checkline';
+  const lineBox = document.createElement('input');
+  lineBox.type = 'checkbox';
+  lineBox.checked = !!layer.outline;
+  lineBox.onchange = (e) => { remember(); layer.outline = e.target.checked; drawThumbnail(); };
+  line.append(lineBox, document.createTextNode(' draw a pen line round it'));
+
+  box.append(cut, line);
+  box.append(slider('size', { min: 0.3, max: 2.6, step: 0.02, value: layer.scale,
+    onChange: (v) => { layer.scale = v; drawThumbnail(); } }));
+  const tip = document.createElement('p');
+  tip.className = 'hint';
+  tip.textContent = 'drag it on the picture to move it, or scroll over the picture to resize.';
+  box.append(tip);
+}
+
+// ---- adding things
+
 async function addPhotos(files) {
   for (const file of files) {
     try {
       busy(`opening ${file.name}…`);
       const img = await readImage(file);
-      state.thumb.layers.unshift({
+      const layer = {
         id: `L${++layerId}`,
         name: file.name,
         file,
@@ -776,28 +1036,33 @@ async function addPhotos(files) {
         cut: false,
         outline: true,
         hidden: false,
+        locked: false,
         x: 0,
         y: 0,
         scale: 1,
         seed: 3 + layerId,
-      });
+      };
+      T().layers.unshift(layer);
+      // anything lifted on a phone arrives already cut out, so the model is
+      // never downloaded for a picture that does not need it
+      if (await traceExisting(layer)) busy('that one was already cut out, so no model needed');
+      else busy('');
+      picked = layer.id;
     } catch (err) {
       busy(String(err.message || err));
       return;
     }
   }
-  busy('');
-  // the first picture added is usually the background, so it starts behind
-  if (state.thumb.layers.length === 1) state.thumb.layers[0].cut = false;
-  buildLayers();
+  buildItems();
+  buildSelected();
   drawThumbnail();
 }
 
-/** Lift the background off one layer, keeping the photo at full resolution. */
 async function cutLayer(layer) {
+  remember();
   if (layer.cutImage) {
     layer.cut = true;
-    buildLayers();
+    buildItems();
     drawThumbnail();
     return;
   }
@@ -809,20 +1074,19 @@ async function cutLayer(layer) {
     layer.cut = true;
     busy('');
   } catch (err) {
-    // say what actually went wrong, rather than blaming the network for
-    // everything and hiding the real reason
     layer.cut = false;
     const why = String((err && err.message) || err).slice(0, 140);
     busy(`the cut-out failed: ${why}. you can also lift the subject on your phone (long-press yourself in the photo), save that png, and add it here instead.`);
   }
-  buildLayers();
+  buildItems();
+  buildSelected();
   drawThumbnail();
 }
 
 /**
  * A picture lifted on a phone arrives already cut out. Spotting that saves the
- * whole model download, so every picture gets checked for transparency as it
- * comes in, whatever its name or type.
+ * whole model download, so every picture is checked as it comes in, whatever
+ * its name or type.
  */
 async function traceExisting(layer) {
   const canvas = toCanvas(layer.image);
@@ -833,7 +1097,6 @@ async function traceExisting(layer) {
     looked++;
     if (data[i] < 20) clear++;
   }
-  // a stray soft edge is not a cut-out; a real one is mostly empty around you
   if (clear / looked < 0.08) return false;
   layer.cutImage = canvas;
   layer.contour = traceAlpha(canvas, { step: Math.max(2, Math.round(canvas.width / 400)), minRun: 30 });
@@ -841,78 +1104,114 @@ async function traceExisting(layer) {
   return true;
 }
 
-function buildLayers() {
-  const box = $('tlayers');
-  if (!box) return;
-  box.innerHTML = '';
-  state.thumb.layers.forEach((layer, i) => {
-    const row = document.createElement('div');
-    row.className = 'layer';
-    row.innerHTML = `
-      <div class="top">
-        <canvas class="thumb" width="42" height="26"></canvas>
-        <span class="nm"></span>
-        <button class="mini up" title="bring forward">↑</button>
-        <button class="mini down" title="send back">↓</button>
-        <button class="mini kill" title="remove">×</button>
-      </div>
-      <div class="bits">
-        <label><input type="checkbox" class="cut"> cut out</label>
-        <label><input type="checkbox" class="line"> drawn edge</label>
-        <label><input type="checkbox" class="hide"> hide</label>
-      </div>
-      <input type="range" class="zoom" min="0.3" max="2.6" step="0.02" title="size">`;
-    row.querySelector('.nm').textContent = layer.name;
-    const chip = row.querySelector('.thumb');
-    const cctx = chip.getContext('2d');
-    const src = layer.cut && layer.cutImage ? layer.cutImage : layer.image;
-    cctx.drawImage(src, 0, 0, 42, 26);
-    row.querySelector('.cut').checked = !!layer.cut;
-    row.querySelector('.line').checked = !!layer.outline;
-    row.querySelector('.hide').checked = !!layer.hidden;
-    row.querySelector('.zoom').value = layer.scale;
-
-    row.querySelector('.cut').onchange = (e) => {
-      if (e.target.checked) cutLayer(layer);
-      else { layer.cut = false; buildLayers(); drawThumbnail(); }
-    };
-    row.querySelector('.line').onchange = (e) => { layer.outline = e.target.checked; drawThumbnail(); };
-    row.querySelector('.hide').onchange = (e) => { layer.hidden = e.target.checked; drawThumbnail(); };
-    row.querySelector('.zoom').oninput = (e) => { layer.scale = parseFloat(e.target.value); drawThumbnail(); };
-    row.querySelector('.up').onclick = () => move(i, -1);
-    row.querySelector('.down').onclick = () => move(i, 1);
-    row.querySelector('.kill').onclick = () => {
-      state.thumb.layers.splice(i, 1);
-      buildLayers();
-      drawThumbnail();
-    };
-    row.onclick = (e) => {
-      if (e.target.closest('button') || e.target.closest('input')) return;
-      picked = layer.id;
-      buildLayers();
-    };
-    if (layer.id === picked) row.classList.add('on');
-    box.appendChild(row);
-  });
+function addBlock(kind) {
+  remember();
+  const block = newBlock(kind);
+  T().blocks.unshift(block);
+  select(block.id);
 }
 
-let picked = null;
+if ($('taddtext')) $('taddtext').onclick = () => addBlock('text');
+if ($('taddsticker')) $('taddsticker').onclick = () => addBlock('sticker');
+if ($('taddpic')) $('taddpic').onclick = () => $('tphoto').click();
+if ($('tphoto')) {
+  $('tphoto').onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    remember();
+    await addPhotos(files);
+  };
+}
 
-function move(i, by) {
-  const list = state.thumb.layers;
-  const to = i + by;
-  if (to < 0 || to >= list.length) return;
-  [list[i], list[to]] = [list[to], list[i]];
-  buildLayers();
+// ---- the whole-thumbnail settings
+
+const thumbChoice = (id, apply) => {
+  const box = $(id);
+  if (!box) return;
+  box.querySelectorAll('.choice').forEach((b) => {
+    b.onclick = () => {
+      box.querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
+      apply(b.dataset.v);
+      drawThumbnail();
+    };
+  });
+};
+thumbChoice('tpalette', (v) => (T().palette = v));
+
+const thumbCheck = (id, key) => {
+  const box = $(id);
+  if (box) box.onchange = (e) => { T()[key] = e.target.checked; drawThumbnail(); };
+};
+thumbCheck('tscrim', 'scrim');
+thumbCheck('tgray', 'grayscale');
+thumbCheck('tguides', 'guides');
+
+/** Send the thumbnail out at 1280x720, guides never included. */
+async function downloadThumb(format) {
+  drawThumb(wctx, { ...T(), guides: false }, { guides: false });
+  const out = toOutput(work);
+  const { blob, type, quality, bytes } = await encode(out, { format });
+  if (!blob) return;
+  const first = T().blocks.find((b) => b.text) || { text: 'thumbnail' };
+  const name = first.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  save(blob, `${name || 'thumbnail'}.${type}`);
+  const kb = Math.round(bytes / 1024);
+  $('tsize').textContent = type === 'png'
+    ? `1280×720 png · ${kb} kb`
+    : `1280×720 jpg at ${Math.round(quality * 100)}% · ${kb} kb, under youtube's 2mb`;
+  drawThumbnail();
+}
+if ($('tjpg')) $('tjpg').onclick = () => downloadThumb('jpeg');
+if ($('tpng')) $('tpng').onclick = () => downloadThumb('png');
+
+// ---- undo
+// Every change that is worth taking back calls remember() just before it
+// happens, which puts a copy of the writing and the photo placements on a
+// stack. The photographs themselves are never copied, only where they sit.
+
+const HISTORY = [];
+const HISTORY_MAX = 30;
+
+function snapshot() {
+  return {
+    blocks: JSON.parse(JSON.stringify(T().blocks)),
+    places: T().layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale, cut: l.cut, outline: l.outline, hidden: l.hidden, locked: l.locked })),
+    picked,
+  };
+}
+
+function remember() {
+  HISTORY.push(snapshot());
+  if (HISTORY.length > HISTORY_MAX) HISTORY.shift();
+  const button = $('tundo');
+  if (button) button.disabled = false;
+}
+
+function undo() {
+  const was = HISTORY.pop();
+  if (!was) return;
+  T().blocks = was.blocks;
+  for (const place of was.places) {
+    const layer = layerById(place.id);
+    if (layer) Object.assign(layer, place);
+  }
+  picked = was.picked;
+  if ($('tundo')) $('tundo').disabled = !HISTORY.length;
+  buildItems();
+  buildSelected();
   drawThumbnail();
 }
 
-// ---- dragging on the picture itself
-// The words move freely, but the font, sizes and colours do not, so the set
-// still looks like one channel however the text is placed. Dragging anywhere
-// else pans whichever picture is selected.
+if ($('tundo')) {
+  $('tundo').disabled = true;
+  $('tundo').onclick = undo;
+}
 
+// ---- working on the picture itself
+
+const SNAP = 0.008;        // how close counts as lined up, as a share of width
 let dragging = null;
+let guideLines = [];
 
 function atCanvas(e) {
   const box = $('preview').getBoundingClientRect();
@@ -926,20 +1225,63 @@ function inside(box, p, pad = 0) {
   return box && p.x >= box.x - pad && p.x <= box.x + box.w + pad && p.y >= box.y - pad && p.y <= box.y + box.h + pad;
 }
 
-function startDrag(e) {
-  if (mode !== 'thumb' || !lastLayout) return;
-  const p = atCanvas(e);
-  const pad = THUMB.height * 0.02;
-  let what = null;
-  for (const sticker of lastLayout.stickers) {
-    if (inside(sticker, p, pad)) { what = `sticker:${sticker.id}`; break; }
+/** Whichever block is under the pointer, frontmost first, ignoring locked ones. */
+function blockAt(p) {
+  const pad = THUMB.height * 0.012;
+  for (const laid of laidOut ? laidOut.blocks : []) {
+    if (laid.block.locked) continue;
+    if (inside(laid, p, pad)) return laid;
   }
-  if (!what && inside(lastLayout.main.box, p, pad)) what = 'main';
-  const layer = state.thumb.layers.find((l) => l.id === picked) || state.thumb.layers[0];
-  if (!what && !layer) return;
-  dragging = { what, layer, from: p, was: what ? [...(state.thumb.nudge[what] || [0, 0])] : [layer.x, layer.y] };
+  return null;
+}
+
+function startDrag(e) {
+  if (mode !== 'thumb' || !laidOut) return;
+  const p = atCanvas(e);
+  const hit = blockAt(p);
+  if (hit) {
+    select(hit.id);
+    remember();
+    dragging = { block: blockById(hit.id), from: p, was: [...blockById(hit.id).at] };
+  } else {
+    const layer = layerById(picked) || T().layers.find((l) => !l.locked);
+    if (!layer || layer.locked) return;
+    if (layer.id !== picked) select(layer.id);
+    remember();
+    dragging = { layer, from: p, was: [layer.x, layer.y] };
+  }
   $('preview').setPointerCapture(e.pointerId);
   e.preventDefault();
+}
+
+/** Line a dragged block up with the middle, the edges, and the other blocks. */
+function snapTo(block, x, y) {
+  const laid = laidOut.blocks.find((b) => b.id === block.id);
+  if (!laid) return [x, y, []];
+  const w = laid.w / THUMB.width;
+  const h = laid.h / THUMB.height;
+  const mine = { left: x, mid: x + w / 2, right: x + w, top: y, middle: y + h / 2, bottom: y + h };
+  const acrossWanted = [0.5, 0.04, 1 - 0.04];
+  const downWanted = [0.5, 0.05, 1 - 0.05];
+  for (const other of laidOut.blocks) {
+    if (other.id === block.id) continue;
+    acrossWanted.push(other.x / THUMB.width, (other.x + other.w) / THUMB.width, (other.x + other.w / 2) / THUMB.width);
+    downWanted.push(other.y / THUMB.height, (other.y + other.h) / THUMB.height, (other.y + other.h / 2) / THUMB.height);
+  }
+  const lines = [];
+  let nx = x;
+  let ny = y;
+  for (const [key, offset] of [['left', 0], ['mid', w / 2], ['right', w]]) {
+    for (const want of acrossWanted) {
+      if (Math.abs(mine[key] - want) < SNAP) { nx = want - offset; lines.push({ vertical: true, at: want }); break; }
+    }
+  }
+  for (const [key, offset] of [['top', 0], ['middle', h / 2], ['bottom', h]]) {
+    for (const want of downWanted) {
+      if (Math.abs(mine[key] - want) < SNAP * (THUMB.width / THUMB.height)) { ny = want - offset; lines.push({ vertical: false, at: want }); break; }
+    }
+  }
+  return [nx, ny, lines];
 }
 
 function onDrag(e) {
@@ -947,36 +1289,44 @@ function onDrag(e) {
   const p = atCanvas(e);
   const dx = (p.x - dragging.from.x) / THUMB.width;
   const dy = (p.y - dragging.from.y) / THUMB.height;
-  if (dragging.what) {
-    // snap to the middle and to the preset, so things stay lined up
-    const snap = (v, to) => (Math.abs(v - to) < 0.012 ? to : v);
-    let nx = snap(dragging.was[0] + dx, 0);
-    let ny = snap(dragging.was[1] + dy, 0);
-    // and keep the words on the picture: dragged off the edge they are simply
-    // gone from the thumbnail, with nothing on screen to say so
-    const box = dragging.what.startsWith('sticker:')
-      ? lastLayout.stickers.find((s) => `sticker:${s.id}` === dragging.what)
-      : lastLayout.main.box;
-    if (box) {
-      const edge = 0.015;
-      const was = state.thumb.nudge[dragging.what] || [0, 0];
-      const left = (box.x / THUMB.width) - was[0];
-      const top = (box.y / THUMB.height) - was[1];
-      const w = box.w / THUMB.width;
-      const h = box.h / THUMB.height;
-      nx = Math.min(Math.max(nx, edge - left), 1 - edge - w - left);
-      ny = Math.min(Math.max(ny, edge - top), 1 - edge - h - top);
-    }
-    state.thumb.nudge[dragging.what] = [nx, ny];
+  if (dragging.block) {
+    const [nx, ny, lines] = snapTo(dragging.block, dragging.was[0] + dx, dragging.was[1] + dy);
+    dragging.block.at = [nx, ny];
+    guideLines = e.altKey ? [] : lines;
   } else if (dragging.layer) {
     dragging.layer.x = dragging.was[0] + dx;
     dragging.layer.y = dragging.was[1] + dy;
   }
   drawThumbnail();
+  showGuides();
 }
 
 function endDrag() {
   dragging = null;
+  guideLines = [];
+  showGuides();
+}
+
+/** The thin orange lines that say why something just snapped. */
+function showGuides() {
+  const box = $('snaplines');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const line of guideLines) {
+    const el = document.createElement('div');
+    if (line.vertical) {
+      el.style.left = `${line.at * 100}%`;
+      el.style.top = '0';
+      el.style.width = '1.5px';
+      el.style.height = '100%';
+    } else {
+      el.style.top = `${line.at * 100}%`;
+      el.style.left = '0';
+      el.style.height = '1.5px';
+      el.style.width = '100%';
+    }
+    box.appendChild(el);
+  }
 }
 
 $('preview').addEventListener('pointerdown', startDrag);
@@ -985,151 +1335,52 @@ $('preview').addEventListener('pointerup', endDrag);
 $('preview').addEventListener('pointercancel', endDrag);
 $('preview').addEventListener('wheel', (e) => {
   if (mode !== 'thumb') return;
-  const layer = state.thumb.layers.find((l) => l.id === picked) || state.thumb.layers[0];
-  if (!layer) return;
+  const layer = layerById(picked);
+  if (!layer || layer.locked) return;
   e.preventDefault();
   layer.scale = Math.min(2.6, Math.max(0.3, layer.scale * (e.deltaY > 0 ? 0.96 : 1.04)));
-  buildLayers();
+  buildSelected();
   drawThumbnail();
 }, { passive: false });
 
-// ---- the thumbnail's own controls
+// ---- the keyboard
 
-const thumbText = (id, key) => {
-  const box = $(id);
-  if (box) box.oninput = (e) => { state.thumb[key] = e.target.value; drawThumbnail(); };
-};
-thumbText('tmain', 'main');
-thumbText('taccent', 'accent');
-if ($('tweight')) {
-  $('tweight').oninput = (e) => { state.thumb.weight = parseFloat(e.target.value); drawThumbnail(); };
-}
-if ($('tleading')) {
-  $('tleading').oninput = (e) => { state.thumb.leading = parseFloat(e.target.value); drawThumbnail(); };
-}
-if ($('ttilt')) {
-  $('ttilt').oninput = (e) => { state.thumb.tilt = parseFloat(e.target.value); drawThumbnail(); };
-}
-
-const thumbChoice = (id, apply) => {
-  const box = $(id);
-  if (!box) return;
-  box.querySelectorAll('.choice').forEach((b) => {
-    b.onclick = () => {
-      box.querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
-      apply(b.dataset.v);
-      drawThumbnail();
-    };
-  });
-};
-thumbChoice('tlayout', (v) => (state.thumb.layout = v));
-thumbChoice('tedge', (v) => (state.thumb.edge = v));
-thumbChoice('tpalette', (v) => (state.thumb.palette = v));
-
-const thumbCheck = (id, key) => {
-  const box = $(id);
-  if (box) box.onchange = (e) => { state.thumb[key] = e.target.checked; drawThumbnail(); };
-};
-thumbCheck('tscrim', 'scrim');
-thumbCheck('tgray', 'grayscale');
-thumbCheck('tguides', 'guides');
-thumbCheck('tstickeredge', 'stickerEdge');
-
-if ($('tphoto')) {
-  $('tphoto').onchange = async (e) => {
-    const files = [...e.target.files];
-    e.target.value = '';
-    await addPhotos(files);
-    // anything that arrived already cut out is spotted here, so the model is
-    // never downloaded for a picture that does not need it
-    let found = 0;
-    for (const layer of state.thumb.layers) {
-      if (!layer.cut && !layer.cutImage && (await traceExisting(layer))) found++;
-    }
-    if (found) {
-      busy(`${found === 1 ? 'that picture was' : 'those pictures were'} already cut out, so no model needed`);
-      buildLayers();
-      drawThumbnail();
-    }
+window.addEventListener('keydown', (e) => {
+  if (mode !== 'thumb') return;
+  const typing = /input|textarea/i.test((e.target.tagName || ''));
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    undo();
+    return;
+  }
+  if (typing) return;
+  const thing = selected();
+  if (!thing || thing.locked) return;
+  const step = (e.shiftKey ? 10 : 1) / THUMB.width;
+  const stepDown = (e.shiftKey ? 10 : 1) / THUMB.height;
+  const moves = {
+    ArrowLeft: [-step, 0], ArrowRight: [step, 0],
+    ArrowUp: [0, -stepDown], ArrowDown: [0, stepDown],
   };
-}
-
-/** Send the thumbnail out at 1280x720, guides never included. */
-async function downloadThumb(format) {
-  const t = state.thumb;
-  drawThumb(wctx, thumbState({ guides: false }), { guides: false });
-  const out = toOutput(work);
-  const { blob, type, quality, bytes } = await encode(out, { format });
-  if (!blob) return;
-  const name = (t.main || 'thumbnail').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  save(blob, `${name || 'thumbnail'}.${type}`);
-  const kb = Math.round(bytes / 1024);
-  $('tsize').textContent =
-    type === 'png'
-      ? `1280×720 png · ${kb} kb`
-      : `1280×720 jpg at ${Math.round(quality * 100)}% · ${kb} kb, under youtube's 2mb`;
-  drawThumbnail();
-}
-
-if ($('tjpg')) $('tjpg').onclick = () => downloadThumb('jpeg');
-if ($('tpng')) $('tpng').onclick = () => downloadThumb('png');
-
-// ---- the stickers
-// The thumbnails worth copying carry two or three of these, scattered about
-// rather than stacked in a column, so each one keeps its own position.
-
-let stickerId = 1;
-
-function buildStickers() {
-  const box = $('tstickers');
-  if (!box) return;
-  box.innerHTML = '';
-  state.thumb.stickers.forEach((sticker, i) => {
-    const row = document.createElement('div');
-    row.className = 'stick';
-    row.innerHTML = `
-      <input type="text" spellcheck="false">
-      <input type="color" title="the sticker's colour">
-      <input class="hex" type="text" spellcheck="false" maxlength="7" placeholder="#rrggbb" title="or type a hex code">
-      <button class="mini kill" title="remove">×</button>`;
-    const field = row.querySelector('input[type="text"]');
-    const well = row.querySelector('input[type="color"]');
-    const hex = row.querySelector('.hex');
-    field.value = sticker.text;
-    field.oninput = (e) => { sticker.text = e.target.value; drawThumbnail(); };
-    well.value = sticker.color || '#fffdf6';
-    hex.value = well.value;
-    well.oninput = (e) => {
-      sticker.color = e.target.value;
-      hex.value = e.target.value;
-      drawThumbnail();
-    };
-    hex.oninput = (e) => {
-      const typed = e.target.value.trim();
-      if (/^#[0-9a-f]{6}$/i.test(typed)) {
-        sticker.color = typed;
-        well.value = typed;
-        drawThumbnail();
-      }
-    };
-    row.querySelector('.kill').onclick = () => {
-      delete state.thumb.nudge[`sticker:${sticker.id}`];
-      state.thumb.stickers.splice(i, 1);
-      buildStickers();
-      drawThumbnail();
-    };
-    box.appendChild(row);
-  });
-}
-
-if ($('taddchip')) {
-  $('taddchip').onclick = () => {
-    state.thumb.stickers.push({ id: `s${++stickerId}`, text: 'new sticker' });
-    buildStickers();
+  if (moves[e.key]) {
+    e.preventDefault();
+    if (!dragging) remember();
+    const [dx, dy] = moves[e.key];
+    if (blockById(picked)) thing.at = [thing.at[0] + dx, thing.at[1] + dy];
+    else { thing.x += dx; thing.y += dy; }
     drawThumbnail();
-  };
-}
-buildStickers();
+  }
+  if (e.key === 'Backspace' || e.key === 'Delete') {
+    e.preventDefault();
+    remember();
+    const list = blockById(picked) ? T().blocks : T().layers;
+    list.splice(list.indexOf(thing), 1);
+    picked = null;
+    buildItems();
+    buildSelected();
+    drawThumbnail();
+  }
+});
 
 // ---- saved thumbnails
 // A thumbnail is saved with its photographs and with any cut-outs already made
@@ -1137,102 +1388,111 @@ buildStickers();
 // Duplicating one is how a series gets made: open last month's, swap the photo,
 // change three words.
 
-/** Turn the live state into something that can be written to the shelf. */
+let openedThumb = null;
+
 async function packThumb() {
-  const t = state.thumb;
   const asBlob = (canvas, type, q) => new Promise((done) => canvas.toBlob(done, type, q));
   const layers = [];
-  for (const layer of t.layers) {
+  for (const layer of T().layers) {
     layers.push({
-      name: layer.name,
-      x: layer.x,
-      y: layer.y,
-      scale: layer.scale,
-      cut: layer.cut,
-      outline: layer.outline,
-      hidden: layer.hidden,
-      seed: layer.seed,
-      file: layer.file || null,
-      // keep the cut-out itself, so it never has to be worked out twice
+      name: layer.name, x: layer.x, y: layer.y, scale: layer.scale,
+      cut: layer.cut, outline: layer.outline, hidden: layer.hidden,
+      locked: layer.locked, seed: layer.seed, file: layer.file || null,
       cutPng: layer.cutImage ? await asBlob(layer.cutImage, 'image/png') : null,
     });
   }
-  drawThumb(wctx, thumbState({ guides: false }), { guides: false });
+  drawThumb(wctx, { ...T(), guides: false }, { guides: false });
   const preview = await asBlob(toOutput(work, { width: 480, height: 270 }), 'image/jpeg', 0.8);
+  const first = T().blocks.find((b) => b.text);
   return {
     id: `t${Date.now()}${Math.floor(Math.random() * 1000)}`,
-    name: (t.main || 'untitled').slice(0, 60),
+    name: (first ? first.text : 'untitled').slice(0, 60),
     savedAt: Date.now(),
     preview,
+    version: 2,
     words: {
-      main: t.main, accent: t.accent, stickers: t.stickers,
-      layout: t.layout, palette: t.palette, scrim: t.scrim, edge: t.edge,
-      weight: t.weight, leading: t.leading, tilt: t.tilt,
-      stickerEdge: t.stickerEdge, nudge: t.nudge,
+      blocks: JSON.parse(JSON.stringify(T().blocks)),
+      palette: T().palette, scrim: T().scrim,
     },
     layers,
   };
 }
 
-/** Put a saved thumbnail back on screen. */
+/**
+ * Put a saved thumbnail back on screen.
+ *
+ * Older saves hold one title, an accent word and a list of stickers, from
+ * before everything became a block. Those are turned into blocks here so
+ * nothing saved earlier is lost.
+ */
+function asBlocks(words) {
+  if (words.blocks) return JSON.parse(JSON.stringify(words.blocks));
+  const out = [];
+  const spot = { left: [0.06, 0.34], right: [0.62, 0.34], top: [0.3, 0.17], bottom: [0.3, 0.7] };
+  const at = spot[words.layout] || spot.left;
+  if (words.main) {
+    const accent = (words.accent || '').trim();
+    const main = accent && words.main.toLowerCase().includes(accent.toLowerCase())
+      ? words.main.slice(0, words.main.toLowerCase().indexOf(accent.toLowerCase())).trim()
+      : words.main;
+    if (main) out.push(newBlock('text', { text: main, at: [...at], weight: words.weight ?? 0.05, edge: words.edge || 'none' }));
+    if (accent) {
+      out.push(newBlock('text', {
+        text: accent, color: '#ffd23f', at: [at[0], at[1] + 0.16],
+        weight: words.weight ?? 0.05, edge: words.edge || 'none',
+      }));
+    }
+  }
+  (words.stickers || []).forEach((sticker, i) => {
+    if (!sticker.text) return;
+    out.push(newBlock('sticker', {
+      text: sticker.text, back: sticker.color || '#fffdf6',
+      at: [at[0], 0.76 - i * 0.105], tilt: (words.tilt || 0) * (i % 2 ? 1 : -1),
+    }));
+  });
+  return out;
+}
+
 async function unpackThumb(record, { fresh = false } = {}) {
-  const t = state.thumb;
-  Object.assign(t, JSON.parse(JSON.stringify(record.words)));
+  const t = T();
+  t.blocks = asBlocks(record.words);
+  t.palette = record.words.palette || 'punch';
+  t.scrim = record.words.scrim !== false;
   t.layers = [];
   for (const saved of record.layers) {
     const layer = {
-      id: `L${++layerId}`,
-      name: saved.name,
-      file: saved.file,
+      id: `L${++layerId}`, name: saved.name, file: saved.file,
       image: saved.file ? await readImage(saved.file) : null,
-      cutImage: null,
-      contour: null,
-      cut: saved.cut,
-      outline: saved.outline,
-      hidden: saved.hidden,
-      x: saved.x,
-      y: saved.y,
-      scale: saved.scale,
-      seed: saved.seed,
+      cutImage: null, contour: null,
+      cut: saved.cut, outline: saved.outline, hidden: saved.hidden,
+      locked: !!saved.locked, x: saved.x, y: saved.y, scale: saved.scale, seed: saved.seed,
     };
     if (saved.cutPng) {
       const cut = await readImage(saved.cutPng);
       layer.cutImage = toCanvas(cut);
-      layer.contour = traceAlpha(layer.cutImage, {
-        step: Math.max(2, Math.round(layer.cutImage.width / 400)),
-        minRun: 30,
-      });
+      layer.contour = traceAlpha(layer.cutImage, { step: Math.max(2, Math.round(layer.cutImage.width / 400)), minRun: 30 });
     }
     if (!layer.image && layer.cutImage) layer.image = await readImage(saved.cutPng);
     t.layers.push(layer);
   }
   openedThumb = fresh ? null : record.id;
-  syncThumbControls();
-  buildLayers();
-  buildStickers();
+  picked = null;
+  HISTORY.length = 0;
+  if ($('tundo')) $('tundo').disabled = true;
+  syncWhole();
+  buildItems();
+  buildSelected();
   drawThumbnail();
 }
 
-let openedThumb = null;
-
-/** Push the loaded values back into the panel's controls. */
-function syncThumbControls() {
-  const t = state.thumb;
-  const set = (id, value) => { if ($(id)) $(id).value = value; };
-  set('tmain', t.main);
-  set('taccent', t.accent);
-  set('tweight', t.weight);
-  set('tleading', t.leading);
-  set('ttilt', t.tilt);
-  if ($('tscrim')) $('tscrim').checked = !!t.scrim;
-  if ($('tstickeredge')) $('tstickeredge').checked = !!t.stickerEdge;
-  for (const [box, value] of [['tlayout', t.layout], ['tpalette', t.palette], ['tedge', t.edge]]) {
-    if (!$(box)) continue;
-    $(box).querySelectorAll('.choice').forEach((b) => b.classList.toggle('on', b.dataset.v === value));
+/** Push the loaded whole-thumbnail values back into their controls. */
+function syncWhole() {
+  if ($('tscrim')) $('tscrim').checked = !!T().scrim;
+  if ($('tpalette')) {
+    $('tpalette').querySelectorAll('.choice').forEach((b) => b.classList.toggle('on', b.dataset.v === T().palette));
   }
 }
 
-/** Draw the shelf of everything saved so far. */
 async function buildVault() {
   const box = $('tvault');
   if (!box) return;
@@ -1261,15 +1521,11 @@ async function buildVault() {
         <button class="mini kill">×</button>
       </div>`;
     card.querySelector('.nm').textContent = row.name;
-    const when = new Date(row.savedAt);
-    card.querySelector('.when').textContent = when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    card.querySelector('.when').textContent = new Date(row.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     if (row.preview) card.querySelector('img').src = URL.createObjectURL(row.preview);
     card.querySelector('.open').onclick = () => unpackThumb(row);
     card.querySelector('.copy').onclick = async () => {
       await unpackThumb(row, { fresh: true });
-      state.thumb.main = `${row.words.main}`;
-      syncThumbControls();
-      drawThumbnail();
       busy('copied. swap the picture and change the words.');
     };
     card.querySelector('.kill').onclick = async () => {
@@ -1286,7 +1542,6 @@ if ($('tsave')) {
     busy('saving…');
     try {
       const record = await packThumb();
-      // saving again over one that is open replaces it instead of piling up
       if (openedThumb) record.id = openedThumb;
       await vault.put(record);
       openedThumb = record.id;
@@ -1300,15 +1555,24 @@ if ($('tsave')) {
 
 if ($('tnew')) {
   $('tnew').onclick = () => {
+    remember();
     openedThumb = null;
-    state.thumb.layers = [];
-    state.thumb.nudge = {};
-    state.thumb.stickers = [{ id: 's1', text: '', color: '#fffdf6' }];
-    buildLayers();
-    buildStickers();
+    T().layers = [];
+    T().blocks = [];
+    picked = null;
+    buildItems();
+    buildSelected();
     drawThumbnail();
     busy('started fresh');
   };
 }
 
+// ---- how a brand new thumbnail starts out
+T().blocks = [
+  newBlock('text', { text: 'finals week', at: [0.06, 0.2], size: 0.16, edge: 'shadow' }),
+  newBlock('text', { text: 'at washu', at: [0.06, 0.4], size: 0.12, color: '#ffd23f', edge: 'shadow' }),
+  newBlock('sticker', { text: 'hour 11 :/', at: [0.06, 0.76] }),
+];
+buildItems();
+buildSelected();
 buildVault();
