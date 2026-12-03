@@ -94,3 +94,107 @@ export function inkStroke(points, { w = 9, rand = Math.random, wander = 1.6, tap
   const d = strokeShape(points, { w, rand, wander, taper });
   return d ? new Path2D(d) : null;
 }
+
+// ----------------------------------------------------------------- the type
+// The words are the part that never changes. Photographs vary wildly from one
+// video to the next; if the lettering also wandered, a channel page would look
+// like twelve unrelated videos. So the font, the weights, the colours and the
+// outline are fixed here, and only the position and the words themselves move.
+
+const TYPE = {
+  main: { size: 0.145, line: 1.04, weight: 700, maxWidth: 0.88 },
+  chip: { size: 0.052, padX: 0.4, padY: 0.28, radius: 0.5 },
+};
+
+/** Split the main line into "plain words" and the one accent word. */
+export function splitAccent(text, accent) {
+  const full = (text || '').trim();
+  const mark = (accent || '').trim().toLowerCase();
+  if (!full) return [];
+  if (!mark) return [{ text: full, accent: false }];
+  const low = full.toLowerCase();
+  const at = low.indexOf(mark);
+  if (at < 0) return [{ text: full, accent: false }];
+  const parts = [];
+  if (at > 0) parts.push({ text: full.slice(0, at), accent: false });
+  parts.push({ text: full.slice(at, at + mark.length), accent: true });
+  if (at + mark.length < full.length) parts.push({ text: full.slice(at + mark.length), accent: false });
+  return parts;
+}
+
+/** How wide a run of pieces is, at a given size. */
+function runWidth(ctx, pieces, size) {
+  ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
+  return pieces.reduce((w, p) => w + ctx.measureText(p.text).width, 0);
+}
+
+/**
+ * Lay the main line out: shrink to fit, wrap onto a second line if the words
+ * allow it, and hand back the pieces with their positions so the same geometry
+ * can be drawn, hit-tested for dragging, and measured for contrast.
+ */
+export function layoutMain(ctx, { text, accent, at, align, width, height, lines = 1 }) {
+  const all = splitAccent(text, accent);
+  if (!all.length) return { rows: [], box: null };
+  const limit = width * TYPE.main.maxWidth;
+  let size = height * TYPE.main.size;
+
+  // break into rows first, then shrink whatever is still too wide
+  const rows = lines > 1 ? wrapPieces(ctx, all, lines, size, limit) : [all];
+  let widest = Math.max(...rows.map((r) => runWidth(ctx, r, size)));
+  if (widest > limit) size *= limit / widest;
+  widest = Math.max(...rows.map((r) => runWidth(ctx, r, size)));
+
+  const lineHeight = size * TYPE.main.line;
+  const placed = [];
+  let top = at[1];
+  rows.forEach((row, i) => {
+    const w = runWidth(ctx, row, size);
+    let x = align === 'right' ? at[0] - w : align === 'center' ? at[0] - w / 2 : at[0];
+    const y = top + i * lineHeight;
+    for (const piece of row) {
+      ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
+      const pw = ctx.measureText(piece.text).width;
+      placed.push({ ...piece, x, y, size, width: pw });
+      x += pw;
+    }
+  });
+
+  const left = align === 'right' ? at[0] - widest : align === 'center' ? at[0] - widest / 2 : at[0];
+  return {
+    rows: placed,
+    size,
+    box: { x: left, y: at[1] - size * 0.82, w: widest, h: lineHeight * rows.length + size * 0.2 },
+  };
+}
+
+/** Break pieces across rows without splitting the accent word in half. */
+function wrapPieces(ctx, pieces, lines, size, limit) {
+  const words = [];
+  for (const piece of pieces) {
+    for (const word of piece.text.split(/(\s+)/)) {
+      if (word.trim() || words.length) words.push({ text: word, accent: piece.accent });
+    }
+  }
+  const rows = [[]];
+  let w = 0;
+  ctx.font = `${TYPE.main.weight} ${size}px ${FONT}`;
+  for (const word of words) {
+    const ww = ctx.measureText(word.text).width;
+    if (w + ww > limit && rows.length < lines && word.text.trim()) {
+      rows.push([]);
+      w = 0;
+    }
+    rows[rows.length - 1].push(word);
+    w += ww;
+  }
+  // glue neighbouring pieces of the same colour back together
+  return rows.map((row) =>
+    row.reduce((out, piece) => {
+      const last = out[out.length - 1];
+      if (last && last.accent === piece.accent) last.text += piece.text;
+      else out.push({ ...piece });
+      return out;
+    }, []),
+  );
+}
