@@ -262,13 +262,22 @@ function drawInkEdge(ctx, layer, colour, width, height) {
   ctx.restore();
 }
 
-/** A soft darkening behind the words, so white type survives a busy photo. */
-function drawScrim(ctx, state, colours, width, height) {
-  const side = state.layout === 'right' ? 'right' : state.layout === 'top' ? 'top' : state.layout === 'bottom' ? 'bottom' : 'left';
+/**
+ * A soft darkening behind the words, so white type survives a busy photo.
+ * It follows wherever the words have been dragged to rather than sitting where
+ * the preset first put them, which is the whole point of being able to move
+ * them in the first place.
+ */
+function drawScrim(ctx, box, colours, width, height) {
+  // which edge the words sit nearest decides which way the shadow falls
+  const cx = box ? (box.x + box.w / 2) / width : 0.25;
+  const cy = box ? (box.y + box.h / 2) / height : 0.4;
+  const side =
+    cx < 0.38 ? 'left' : cx > 0.62 ? 'right' : cy < 0.42 ? 'top' : 'bottom';
   const g =
     side === 'top' || side === 'bottom'
-      ? ctx.createLinearGradient(0, side === 'top' ? 0 : height, 0, side === 'top' ? height * 0.72 : height * 0.28)
-      : ctx.createLinearGradient(side === 'left' ? 0 : width, 0, side === 'left' ? width * 0.78 : width * 0.22, 0);
+      ? ctx.createLinearGradient(0, side === 'top' ? 0 : height, 0, side === 'top' ? height * 0.78 : height * 0.22)
+      : ctx.createLinearGradient(side === 'left' ? 0 : width, 0, side === 'left' ? width * 0.82 : width * 0.18, 0);
   const deep = colours.scrim;
   g.addColorStop(0, `${deep}d9`);
   g.addColorStop(0.55, `${deep}70`);
@@ -337,8 +346,6 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     if (layer.cut && layer.outline) drawInkEdge(ctx, layer, colours.pen, width, height);
   }
 
-  if (state.scrim) drawScrim(ctx, state, colours, width, height);
-
   const at = (key) => {
     const nudge = (state.nudge && state.nudge[key]) || [0, 0];
     return [(spot[key][0] + nudge[0]) * width, (spot[key][1] + nudge[1]) * height];
@@ -353,6 +360,7 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     lines: state.mainLines || 1,
   });
   const chip = layoutChip(ctx, { text: state.chip, at: at('chip'), align: spot.align, height });
+  if (state.scrim) drawScrim(ctx, main.box, colours, width, height);
   drawMain(ctx, main, colours, height);
   drawChip(ctx, chip, colours);
 
