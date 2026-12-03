@@ -61,7 +61,7 @@ export const PLACE = {
   gloss: { X: 161, Y: SET.desk.top, Z: 43, cm: 0.17 },
   whisk: { X: 182, Y: SET.desk.top, Z: 30, cm: 0.165 },
   bag: { X: 256, Y: 0, Z: 160, cm: 0.2 },
-  volleyball: { X: 112, Y: 0, Z: 78, cm: 0.18 },
+  volleyball: { X: 140, Y: 0, Z: 134, cm: 0.18 },   // clear of the chair legs
 };
 
 /** The room's colours, carried onto Grace's things so the picture stays one family. */
