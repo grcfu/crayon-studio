@@ -136,13 +136,13 @@ export function defaultCues() {
   seq = 0;
   return [
     cue(0.2, 'pencil', 0.22, 'the room gets sketched'),
-    cue(0.54, 'whoosh', 0.05, 'colour washes in'),
-    cue(0.84, 'pencil', 0.2, 'your things get sketched'),
+    cue(0.45, 'whoosh', 0.05, 'colour washes in'),
+    cue(0.78, 'pencil', 0.2, 'your things get sketched'),
     cue(1.08, 'pop', 0.4, 'the props arrive'),
     cue(1.86, 'swish', 0.26, 'first curler pull'),
     cue(2.01, 'swish', 0.24, 'second curler pull'),
     cue(2.16, 'boing', 0.4, 'hair springs out'),
-    cue(2.34, 'swish', 0.15, 'hair settles'),
+    { ...cue(2.34, 'swish', 0.15, 'hair settles'), off: true },
     ...NAME_TAPS.map((t, i) => cue(t, 'key', 0.22, 'your name types', i % 6)),
     cue(3.62, 'click', 0.42, 'subscribe click'),
     cue(3.73, 'chime', 0.52, 'subscribed'),
