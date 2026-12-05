@@ -122,7 +122,7 @@ export function soundFor(filename) {
 
 let seq = 0;
 const cue = (at, sound, gain, note, slice = 0) => ({
-  id: `c${(seq++).toString(36)}`, at, sound, gain, note, slice,
+  id: `c${(seq++).toString(36)}`, at, sound, gain, note, slice, off: false,
 });
 
 // the name types across the laptop at 0.09s a tap, which a person could do
@@ -179,6 +179,7 @@ export function loadCues() {
         gain: Math.max(0, Math.min(Number(c.gain) || 0.35, 1)),
         note: String(c.note || ''),
         slice: Number(c.slice) || 0,
+        off: Boolean(c.off),
       }));
     return clean.length ? clean.sort((a, b) => a.at - b.at) : defaultCues();
   } catch {

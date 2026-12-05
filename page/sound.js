@@ -278,7 +278,7 @@ export async function renderMix(cues, sound, music, seconds = SPAN) {
 
   if (hasSamples()) {
     for (const cue of cues) {
-      if (cue.at > seconds) continue;
+      if (cue.off || cue.at > seconds) continue;
       playCue(off, off.destination, cue, cue.at, master);
     }
   } else {

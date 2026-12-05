@@ -286,7 +286,7 @@ function fireCuesBetween(from, to) {
   if (!state.sound.on || !hasSamples()) return;
   const a = live();
   for (const cue of state.cues) {
-    if (fired.has(cue.id) || cue.at <= from || cue.at > to) continue;
+    if (cue.off || fired.has(cue.id) || cue.at <= from || cue.at > to) continue;
     fired.add(cue.id);
     // a cue a little way ahead is scheduled, not rushed out now
     playCue(a, a.destination, cue, a.currentTime + Math.max(0, cue.at - to) + 0.005, state.sound.master);
@@ -484,12 +484,28 @@ function buildCues() {
 
   for (const cue of state.cues) {
     const row = document.createElement('div');
-    row.className = 'cue' + (cue === pickedCue ? ' on' : '') + (cueIsReady(cue) ? '' : ' silent');
+    row.className = 'cue' + (cue === pickedCue ? ' on' : '')
+      + (cueIsReady(cue) ? '' : ' silent') + (cue.off ? ' off' : '');
     row.onclick = (e) => {
       if (e.target.closest('input, select, button')) return;
       pickedCue = cue === pickedCue ? null : cue;
       buildCues();
       markCues();
+    };
+
+    const keep = document.createElement('input');
+    keep.type = 'checkbox';
+    keep.checked = !cue.off;
+    keep.title = 'play this one';
+    keep.onchange = () => {
+      cue.off = !keep.checked;
+      saveCues(state.cues);
+      // just this row and its pin: rebuilding the list would throw away your
+      // scroll position every time you tried something
+      row.classList.toggle('off', cue.off);
+      const pin = $('cuestrip').children[[...state.cues].indexOf(cue) + 1];
+      if (pin) pin.classList.toggle('off', cue.off);
+      if (!cue.off) auditionCue(cue, state.sound.master);
     };
 
     const at = document.createElement('input');
@@ -551,12 +567,13 @@ function buildCues() {
       cueChanged();
     };
 
-    row.append(at, what, note, vol, hear, kill);
+    row.append(keep, at, what, note, vol, hear, kill);
     list.appendChild(row);
   }
 
   const loaded = loadedSounds();
-  const missing = [...new Set(state.cues.map((c) => c.sound))].filter((n) => !loaded.includes(n));
+  const missing = [...new Set(state.cues.filter((c) => !c.off).map((c) => c.sound))]
+    .filter((n) => !loaded.includes(n));
   $('soundcount').textContent = loaded.length
     ? `${loaded.length} sound${loaded.length === 1 ? '' : 's'} loaded`
     : 'no sounds loaded — the preview falls back to the mixed version';
@@ -589,7 +606,8 @@ function markCues() {
 
   for (const cue of state.cues) {
     const pin = document.createElement('div');
-    pin.className = 'pin' + (cue === pickedCue ? ' on' : '') + (cueIsReady(cue) ? '' : ' silent');
+    pin.className = 'pin' + (cue === pickedCue ? ' on' : '')
+      + (cueIsReady(cue) ? '' : ' silent') + (cue.off ? ' off' : '');
     pin.textContent = SOUNDS[cue.sound]?.mark || '??';
     pin.title = `${cue.at.toFixed(2)}s · ${SOUNDS[cue.sound]?.label} · ${cue.note}`;
     placePin(pin, cue.at);
@@ -696,7 +714,9 @@ $('cueplay').onclick = async () => {
   if (hasSamples()) {
     const a = audio();
     const base = a.currentTime + 0.06;
-    for (const cue of state.cues) playCue(a, a.destination, cue, base + cue.at, state.sound.master);
+    for (const cue of state.cues) {
+      if (!cue.off) playCue(a, a.destination, cue, base + cue.at, state.sound.master);
+    }
     soundNote('playing the whole bed');
   } else if (await startBed(0, state.sound.master)) {
     soundNote('playing the mixed version — load your files to edit it');

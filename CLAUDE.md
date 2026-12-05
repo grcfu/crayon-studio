@@ -38,8 +38,8 @@ inked with `strokeShape`, so it swells and tapers like every other line.
 The effects are real recordings now, not synthesis. `page/cues.js` is the
 sheet: one entry per sound with a time, a file, a volume. It is deliberately
 separate from `src/frames.js`, so a sound can sit anywhere rather than only
-where one cut gives way to the next, and so a cue can be dragged or thrown
-away without touching the drawing.
+where one cut gives way to the next, and so a cue can be dragged, silenced or
+thrown away without touching the drawing.
 
 - Firing runs off the clock in `tick()`, not off cut indices. A frame is
   easily longer than the gap between two taps of typing.
