@@ -1,369 +1,312 @@
 // sound.js
-// Every effect is synthesised from scratch — tiny waveforms with the right
-// attack and fall, the way the drawings are paths. Nothing is recorded or
-// downloaded, so nothing here can ever get a copyright claim.
+// Playing the intro's sound effects.
+//
+// These used to be synthesised from scratch — oscillators and filtered noise.
+// That was safe but it sounded synthesised, so the effects are now real
+// recordings you choose yourself. The files stay in your browser and never go
+// near this repo; what the repo holds is the cue sheet in cues.js saying when
+// each one fires, plus one mixed-down bed so the page still has sound for
+// anyone who opens it without having loaded anything.
+//
+// Two things happen to every file on the way in:
+//   - it is cut down to the useful part. Downloads are mostly silence, or run
+//     for thirty-five seconds when you need a third of one.
+//   - it is normalised. That way the numbers in the cue sheet mean the same
+//     thing whether the file arrived quiet or deafening.
 
-/** The panel's groups: which effects they own, their variants, their starting volume. */
-export const GROUPS = {
-  drawing: { label: 'pencil & colour', fx: ['scribble', 'wash'], volume: 0.5 },
-  pops: { label: 'things popping in', fx: ['props'], volume: 0.9, variants: ['pop', 'bubble', 'tap'] },
-  roller: { label: 'the roller', fx: ['pull', 'pull2', 'boing', 'settle'], volume: 0.8 },
-  typing: { label: 'typing', fx: ['key2'], volume: 0.7 },
-  subscribe: { label: 'the subscribe click', fx: ['click', 'chime'], volume: 0.9, variants: ['ding', 'two notes', 'twinkle'] },
-  grab: { label: 'taking the dress', fx: ['tick', 'pluck', 'tok'], volume: 0.8 },
-  reveal: { label: 'the reveal', fx: ['sparkle'], volume: 0.8 },
-};
+import { SOUNDS, SPAN, soundFor } from './cues.js';
+import { putSound, allSounds, removeSound } from './vault.js';
+
+/** The bed that plays when you have not loaded any files of your own. */
+const BED = 'page/intro-sound.mp3';
 
 export function defaultSound() {
-  const fx = {};
-  for (const [key, g] of Object.entries(GROUPS)) fx[key] = { on: true, volume: g.volume, variant: 0 };
-  return { on: true, style: 'studio', master: 0.8, fx };
+  return { on: true, master: 0.8 };
 }
 
-const groupOf = {};
-for (const [key, g] of Object.entries(GROUPS)) for (const f of g.fx) groupOf[f] = key;
+// ------------------------------------------------------------------ decoding
 
-// ------------------------------------------------------------------ helpers
-const noises = new WeakMap();
-function noise(ctx) {
-  if (!noises.has(ctx)) {
-    const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    noises.set(ctx, buffer);
+let shared = null;
+function ctx() {
+  if (!shared) shared = new (window.AudioContext || window.webkitAudioContext)();
+  if (shared.state === 'suspended') shared.resume();
+  return shared;
+}
+
+function normalise(buf) {
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) {
+      const v = Math.abs(d[i]);
+      if (v > peak) peak = v;
+    }
   }
-  return noises.get(ctx);
+  if (peak > 0.0001 && Math.abs(peak - 1) > 0.01) {
+    const k = 1 / peak;
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < d.length; i++) d[i] *= k;
+    }
+  }
+  return buf;
 }
 
-function envelope(ctx, out, t, attack, fall, peak) {
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0001), t + attack);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + fall);
+/**
+ * Where the sound in a stretch of audio actually begins.
+ *
+ * This matters more than it sounds like it should. A window picked by eye
+ * often opens on a little silence, and a cue whose file begins with 90ms of
+ * nothing fires 90ms after the picture it belongs to — which is exactly long
+ * enough to feel wrong without being obvious enough to explain.
+ */
+function onsetIn(buf, start, end) {
+  const d = buf.getChannelData(0);
+  let peak = 0;
+  for (let i = start; i < end; i++) peak = Math.max(peak, Math.abs(d[i]));
+  if (peak <= 0.0001) return start;
+  const floor = peak * 0.04;
+  for (let i = start; i < end; i++) if (Math.abs(d[i]) > floor) return i;
+  return start;
+}
+
+/** Cut one usable piece out of a decoded file, fade its ends, tidy its bottom. */
+async function sliceOf(buf, window, fade, highpass) {
+  const rate = buf.sampleRate;
+  const [a, b] = window;
+  const asked = Math.max(0, Math.floor(a * rate));
+  const end = Math.max(asked + 1, Math.min(buf.length, Math.floor(b * rate)));
+  // step back a hair from the onset so the attack itself is not clipped off
+  const start = Math.max(asked, onsetIn(buf, asked, end) - Math.floor(0.003 * rate));
+  const n = end - start;
+  const ch = Math.min(2, buf.numberOfChannels);
+  const out = ctx().createBuffer(ch, n, rate);
+  const [fin, fout] = fade || [0.01, 0.04];
+  const ni = Math.min(Math.floor(fin * rate), n >> 1);
+  const no = Math.min(Math.floor(fout * rate), n >> 1);
+
+  for (let c = 0; c < ch; c++) {
+    const src = buf.getChannelData(Math.min(c, buf.numberOfChannels - 1));
+    const d = out.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = src[start + i] || 0;
+    for (let i = 0; i < ni; i++) d[i] *= (i / ni) ** 1.5;
+    for (let i = 0; i < no; i++) d[n - 1 - i] *= (i / no) ** 1.5;
+  }
+  if (!highpass) return normalise(out);
+
+  const off = new OfflineAudioContext(ch, n, rate);
+  const src = off.createBufferSource();
+  src.buffer = out;
+  const hp = off.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = highpass;
+  src.connect(hp);
+  hp.connect(off.destination);
+  src.start(0);
+  return normalise(await off.startRendering());
+}
+
+/**
+ * If a file has no windows written down for it, find the sound in it: skip the
+ * silence at the front and keep a second and a half. Good enough for a file we
+ * have never seen, and the panel can always be told otherwise.
+ */
+function guessWindow(buf) {
+  const d = buf.getChannelData(0);
+  const rate = buf.sampleRate;
+  let peak = 0;
+  for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+  const floor = peak * 0.04;
+  let first = 0;
+  for (let i = 0; i < d.length; i++) {
+    if (Math.abs(d[i]) > floor) { first = i; break; }
+  }
+  const a = Math.max(0, first / rate - 0.005);
+  return [a, Math.min(buf.duration, a + 1.5)];
+}
+
+async function cutUp(name, buf) {
+  const recipe = SOUNDS[name] || {};
+  const windows = recipe.slices && recipe.slices.length ? recipe.slices : [guessWindow(buf)];
+  const pieces = [];
+  for (const w of windows) {
+    // a window written for someone else's file may fall off the end of yours
+    const fits = w[0] < buf.duration ? w : guessWindow(buf);
+    pieces.push(await sliceOf(buf, fits, recipe.fade, recipe.highpass));
+  }
+  return pieces;
+}
+
+// ------------------------------------------------------------- the sound set
+
+let samples = {};   // { pencil: [AudioBuffer, …], … }
+let bed = null;     // the mixed-down fallback
+let bedTried = false;
+
+export function loadedSounds() {
+  return Object.keys(samples);
+}
+export function hasSamples() {
+  return Object.keys(samples).length > 0;
+}
+
+/** Decode everything already sitting in the browser. */
+export async function restoreSounds() {
+  const rows = await allSounds().catch(() => []);
+  for (const row of rows) {
+    try {
+      const buf = await ctx().decodeAudioData(await row.file.arrayBuffer());
+      samples[row.id] = await cutUp(row.id, buf);
+    } catch {
+      /* a file that will not decode is simply not available */
+    }
+  }
+  return loadedSounds();
+}
+
+/**
+ * Take files the person dropped in. Returns what it worked out, so the panel
+ * can say "that one was a mouse click" or admit it had no idea.
+ */
+export async function addSoundFiles(files, onStep = () => {}) {
+  const got = [];
+  const stuck = [];
+  for (const file of files) {
+    const name = soundFor(file.name);
+    if (!name) { stuck.push(file.name); continue; }
+    onStep(`reading ${file.name}…`);
+    try {
+      const buf = await ctx().decodeAudioData(await file.arrayBuffer());
+      samples[name] = await cutUp(name, buf);
+      await putSound({ id: name, file, filename: file.name });
+      got.push({ name, filename: file.name, pieces: samples[name].length });
+    } catch {
+      stuck.push(file.name);
+    }
+  }
+  return { got, stuck };
+}
+
+export async function dropSound(name) {
+  delete samples[name];
+  await removeSound(name).catch(() => {});
+}
+
+/** The committed mix, for a browser that has none of your files. */
+async function theBed() {
+  if (bed || bedTried) return bed;
+  bedTried = true;
+  try {
+    const res = await fetch(BED);
+    if (!res.ok) return null;
+    bed = await ctx().decodeAudioData(await res.arrayBuffer());
+  } catch {
+    bed = null;
+  }
+  return bed;
+}
+
+// -------------------------------------------------------------------- firing
+
+function pieceFor(cue) {
+  const set = samples[cue.sound];
+  if (!set || !set.length) return null;
+  return set[(cue.slice || 0) % set.length];
+}
+
+/** Is there anything behind this cue? The panel greys out the ones with nothing. */
+export function cueIsReady(cue) {
+  return Boolean(pieceFor(cue));
+}
+
+/** Put one cue into an audio graph at time `when`. */
+export function playCue(audioCtx, out, cue, when, master = 0.8) {
+  const piece = pieceFor(cue);
+  if (!piece) return false;
+  const src = audioCtx.createBufferSource();
+  src.buffer = piece;
+  const g = audioCtx.createGain();
+  g.gain.value = (cue.gain ?? 0.35) * master;
+  src.connect(g);
   g.connect(out);
-  return g;
+  src.start(Math.max(when, audioCtx.currentTime || 0));
+  return true;
 }
 
-function tone(ctx, out, { t, type = 'sine', from, to, bend = 0.08, attack = 0.004, fall = 0.2, peak = 0.3, pan = 0 }) {
-  const osc = ctx.createOscillator();
-  osc.type = type;
-  osc.frequency.setValueAtTime(from, t);
-  if (to && to !== from) osc.frequency.exponentialRampToValueAtTime(to, t + bend);
-  let sink = envelope(ctx, out, t, attack, fall, peak);
-  if (pan && ctx.createStereoPanner) {
-    const p = ctx.createStereoPanner();
-    p.pan.value = pan;
-    p.connect(sink);
-    sink = p;
-  }
-  osc.connect(sink);
-  osc.start(t);
-  osc.stop(t + attack + fall + 0.05);
+/** Hear one cue on its own, right now. */
+export function auditionCue(cue, master = 0.8) {
+  const a = ctx();
+  return playCue(a, a.destination, cue, a.currentTime + 0.01, master);
 }
 
-function hiss(ctx, out, { t, freq = 2000, q = 1, sweep = 0, attack = 0.01, fall = 0.15, peak = 0.2 }) {
-  const src = ctx.createBufferSource();
-  src.buffer = noise(ctx);
-  src.loop = true;
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.setValueAtTime(freq, t);
-  if (sweep) bp.frequency.exponentialRampToValueAtTime(Math.max(60, freq + sweep), t + attack + fall);
-  bp.Q.value = q;
-  src.connect(bp);
-  bp.connect(envelope(ctx, out, t, attack, fall, peak));
-  src.start(t);
-  src.stop(t + attack + fall + 0.05);
+let bedNode = null;
+/** Play the fallback bed from a given point, for previews with no files loaded. */
+export async function startBed(at, master = 0.8) {
+  stopBed();
+  const buf = await theBed();
+  if (!buf || at >= buf.duration) return false;
+  const a = ctx();
+  bedNode = a.createBufferSource();
+  bedNode.buffer = buf;
+  const g = a.createGain();
+  g.gain.value = master;
+  bedNode.connect(g);
+  g.connect(a.destination);
+  bedNode.start(0, at);
+  return true;
+}
+export function stopBed() {
+  try { if (bedNode) bedNode.stop(); } catch {}
+  bedNode = null;
 }
 
-// ------------------------------------------------- room, weight and shimmer
-
-// A little hall, made the same way as everything else: noise that dies away.
-// Sending a copy of each sound into it is what stops them sounding stuck to
-// the speaker — it is most of the difference between a beep and an effect.
-const rooms = new WeakMap();
-function room(ctx) {
-  if (!rooms.has(ctx)) {
-    const len = Math.floor(ctx.sampleRate * 1.5);
-    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.4;
-    }
-    const conv = ctx.createConvolver();
-    conv.buffer = ir;
-    const damp = ctx.createBiquadFilter();
-    damp.type = 'highpass';
-    damp.frequency.value = 420;
-    const wet = ctx.createGain();
-    wet.gain.value = 0.85;
-    conv.connect(damp);
-    damp.connect(wet);
-    wet.connect(ctx.destination);
-    rooms.set(ctx, conv);
-  }
-  return rooms.get(ctx);
+export function live() {
+  return ctx();
 }
 
-/** A bus that goes both straight out and into the room. */
-function place(ctx, out, amount = 0.25) {
-  const bus = ctx.createGain();
-  bus.connect(out);
-  if (amount > 0) {
-    const send = ctx.createGain();
-    send.gain.value = amount;
-    bus.connect(send);
-    send.connect(room(ctx));
-  }
-  return bus;
-}
+// ------------------------------------------------------------- the whole mix
 
-/** The low thump underneath a hit — felt more than heard. */
-function sub(ctx, out, { t, from = 150, to = 45, fall = 0.35, peak = 0.4 }) {
-  tone(ctx, out, { t, type: 'sine', from, to, bend: fall * 0.5, attack: 0.005, fall, peak });
-}
-
-/** Air moving: noise swept through a filter, up for a lift, down for a settle. */
-function whoosh(ctx, out, { t, from = 400, to = 4000, fall = 0.4, peak = 0.2, q = 0.9 }) {
-  const src = ctx.createBufferSource();
-  src.buffer = noise(ctx);
-  src.loop = true;
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.Q.value = q;
-  bp.frequency.setValueAtTime(from, t);
-  bp.frequency.exponentialRampToValueAtTime(to, t + fall);
-  src.connect(bp);
-  bp.connect(envelope(ctx, out, t, fall * 0.35, fall * 0.8, peak));
-  src.start(t);
-  src.stop(t + fall * 1.4);
-}
-
-/** A struck bell: the note, a bright partial, a breath of air above it. */
-function bell(ctx, out, { t, freq, fall = 0.9, peak = 0.18, pan = 0 }) {
-  tone(ctx, out, { t, type: 'sine', from: freq, fall, peak, pan });
-  tone(ctx, out, { t, type: 'sine', from: freq * 2.76, fall: fall * 0.45, peak: peak * 0.3, pan });
-  tone(ctx, out, { t, type: 'sine', from: freq * 5.4, fall: fall * 0.2, peak: peak * 0.09, pan });
-}
-
-// --------------------------------------------------- the paper kit (quiet)
-// Small, dry, close-up sounds: pencil on paper, a knock on wood.
-const PAPER = {
-  scribble(ctx, out, t) {
-    for (let i = 0; i < 7; i++) {
-      hiss(ctx, out, { t: t + i * 0.038 + Math.random() * 0.012, freq: 1900 + Math.random() * 1600, q: 2.5, attack: 0.004, fall: 0.028, peak: 0.12 });
-    }
-  },
-  wash(ctx, out, t) {
-    hiss(ctx, out, { t, freq: 1300, sweep: -850, q: 0.8, attack: 0.02, fall: 0.24, peak: 0.16 });
-  },
-  props(ctx, out, t, variant) {
-    const notes = [520, 650, 800];
-    notes.forEach((f, i) => {
-      const at = t + i * 0.07;
-      if (variant === 1) tone(ctx, out, { t: at, from: f * 0.6, to: f * 1.5, bend: 0.06, fall: 0.12, peak: 0.26 }); // bubbly: chirp up
-      else if (variant === 2) {
-        tone(ctx, out, { t: at, type: 'triangle', from: f * 1.4, to: f, bend: 0.02, fall: 0.07, peak: 0.3 }); // woody knock
-        hiss(ctx, out, { t: at, freq: 2600, q: 1.2, attack: 0.002, fall: 0.025, peak: 0.1 });
-      } else tone(ctx, out, { t: at, from: f * 1.3, to: f * 0.45, bend: 0.09, fall: 0.14, peak: 0.3 }); // round pop down
-    });
-  },
-  pull(ctx, out, t) {
-    tone(ctx, out, { t, type: 'sawtooth', from: 150, to: 360, bend: 0.16, attack: 0.02, fall: 0.16, peak: 0.07 });
-    hiss(ctx, out, { t, freq: 900, sweep: 700, q: 2, attack: 0.02, fall: 0.14, peak: 0.07 });
-  },
-  pull2(ctx, out, t) {
-    tone(ctx, out, { t, type: 'sawtooth', from: 200, to: 480, bend: 0.14, attack: 0.02, fall: 0.15, peak: 0.08 });
-  },
-  boing(ctx, out, t) {
-    const osc = ctx.createOscillator();
-    osc.type = 'triangle';
-    const wobble = [330, 200, 300, 225, 275, 240, 262, 250];
-    osc.frequency.setValueCurveAtTime(wobble, t, 0.3);
-    osc.connect(envelope(ctx, out, t, 0.006, 0.32, 0.26));
-    osc.start(t);
-    osc.stop(t + 0.4);
-  },
-  settle(ctx, out, t) {
-    hiss(ctx, out, { t, freq: 520, sweep: -240, q: 0.7, attack: 0.03, fall: 0.17, peak: 0.1 });
-  },
-  key2(ctx, out, t) {
-    for (const at of [t, t + 0.055]) {
-      const f = 1700 + Math.random() * 900;
-      tone(ctx, out, { t: at, type: 'square', from: f, to: f * 0.9, bend: 0.015, fall: 0.022, peak: 0.08 });
-      hiss(ctx, out, { t: at, freq: 3400, q: 1, attack: 0.001, fall: 0.015, peak: 0.07 });
-    }
-  },
-  click(ctx, out, t) {
-    hiss(ctx, out, { t, freq: 2300, q: 3, attack: 0.001, fall: 0.018, peak: 0.3 });
-    hiss(ctx, out, { t: 0.035 + t, freq: 1800, q: 3, attack: 0.001, fall: 0.014, peak: 0.2 });
-  },
-  chime(ctx, out, t, variant) {
-    if (variant === 1) {
-      tone(ctx, out, { t, from: 1046, fall: 0.3, peak: 0.16 });
-      tone(ctx, out, { t: t + 0.12, from: 1318, fall: 0.55, peak: 0.2 });
-      tone(ctx, out, { t: t + 0.12, from: 2637, fall: 0.4, peak: 0.05 });
-    } else if (variant === 2) {
-      [1318, 1568, 2093].forEach((f, i) => tone(ctx, out, { t: t + i * 0.07, from: f, fall: 0.45, peak: 0.12, pan: (i - 1) * 0.4 }));
-    } else {
-      tone(ctx, out, { t, from: 1318, fall: 0.6, peak: 0.2 });
-      tone(ctx, out, { t, from: 2637, fall: 0.45, peak: 0.06 });
-    }
-  },
-  tick(ctx, out, t) {
-    tone(ctx, out, { t, type: 'square', from: 1400, to: 1250, bend: 0.015, fall: 0.02, peak: 0.07 });
-  },
-  pluck(ctx, out, t) {
-    // a short burst of noise rung through a narrow filter: a plucked string
-    hiss(ctx, out, { t, freq: 740, q: 22, attack: 0.002, fall: 0.3, peak: 0.5 });
-    hiss(ctx, out, { t, freq: 1480, q: 20, attack: 0.002, fall: 0.2, peak: 0.16 });
-  },
-  tok(ctx, out, t) {
-    tone(ctx, out, { t, from: 640, to: 540, bend: 0.012, fall: 0.055, peak: 0.3 });
-    hiss(ctx, out, { t, freq: 1200, q: 1.4, attack: 0.001, fall: 0.03, peak: 0.12 });
-  },
-  sparkle(ctx, out, t) {
-    [1568, 1760, 2093, 2349, 2637].forEach((f, i) => {
-      tone(ctx, out, { t: t + i * 0.05, from: f, fall: 0.22, peak: 0.1, pan: ((i % 3) - 1) * 0.5 });
-    });
-  },
-};
-
-// ------------------------------------------------- the studio kit (default)
-// Editing-app sounds: every cue has a crack at the front, a body under it and
-// a tail of room behind it. Pops drop in pitch, moves are whooshes, and the
-// reveal gets a lift, a thump and a shimmer, the way a transition does.
-const STUDIO = {
-  scribble(ctx, out, t) {
-    const bus = place(ctx, out, 0.18);
-    for (let i = 0; i < 6; i++) {
-      hiss(ctx, bus, { t: t + i * 0.04 + Math.random() * 0.01, freq: 2400 + Math.random() * 1800, q: 1.6, attack: 0.003, fall: 0.03, peak: 0.09 });
-    }
-  },
-  wash(ctx, out, t) {
-    const bus = place(ctx, out, 0.38);
-    whoosh(ctx, bus, { t, from: 2800, to: 430, fall: 0.44, peak: 0.19, q: 0.7 });
-    sub(ctx, bus, { t: t + 0.13, from: 95, to: 48, fall: 0.3, peak: 0.16 });
-  },
-  props(ctx, out, t, variant) {
-    const bus = place(ctx, out, 0.3);
-    [660, 880, 1170].forEach((f, i) => {
-      const at = t + i * 0.06;
-      if (variant === 1) {
-        // bubble: round, wet, jumping upward
-        tone(ctx, bus, { t: at, from: f * 0.5, to: f * 1.9, bend: 0.045, attack: 0.002, fall: 0.1, peak: 0.26 });
-        hiss(ctx, bus, { t: at, freq: 3600, q: 2, attack: 0.001, fall: 0.012, peak: 0.05 });
-      } else if (variant === 2) {
-        // tap: dry and close, barely any room
-        tone(ctx, bus, { t: at, type: 'triangle', from: f * 1.2, to: f * 0.8, bend: 0.02, attack: 0.001, fall: 0.05, peak: 0.26 });
-      } else {
-        // pop: a click, then the pitch falling away fast underneath it
-        hiss(ctx, bus, { t: at, freq: 5200, q: 1.1, attack: 0.0008, fall: 0.012, peak: 0.12 });
-        tone(ctx, bus, { t: at, from: f * 2, to: f * 0.55, bend: 0.05, attack: 0.002, fall: 0.12, peak: 0.3 });
-      }
-    });
-  },
-  pull(ctx, out, t) {
-    const bus = place(ctx, out, 0.28);
-    whoosh(ctx, bus, { t, from: 320, to: 2200, fall: 0.3, peak: 0.16, q: 1.3 });
-  },
-  pull2(ctx, out, t) {
-    const bus = place(ctx, out, 0.28);
-    whoosh(ctx, bus, { t, from: 520, to: 3200, fall: 0.26, peak: 0.17, q: 1.3 });
-  },
-  boing(ctx, out, t) {
-    const bus = place(ctx, out, 0.32);
-    tone(ctx, bus, { t, type: 'sine', from: 430, to: 190, bend: 0.12, attack: 0.003, fall: 0.3, peak: 0.26 });
-    tone(ctx, bus, { t: t + 0.06, type: 'sine', from: 300, to: 240, bend: 0.1, attack: 0.004, fall: 0.22, peak: 0.12 });
-  },
-  settle(ctx, out, t) {
-    const bus = place(ctx, out, 0.3);
-    sub(ctx, bus, { t, from: 150, to: 45, fall: 0.3, peak: 0.32 });
-    hiss(ctx, bus, { t, freq: 900, sweep: -500, q: 0.8, attack: 0.004, fall: 0.1, peak: 0.08 });
-  },
-  key2(ctx, out, t) {
-    // one crisp tap per cut, so fast typing clatters instead of smearing
-    const bus = place(ctx, out, 0.12);
-    hiss(ctx, bus, { t, freq: 4200, q: 1.6, attack: 0.0008, fall: 0.012, peak: 0.1 });
-    tone(ctx, bus, { t, type: 'triangle', from: 1500, to: 1200, bend: 0.01, attack: 0.001, fall: 0.03, peak: 0.1 });
-  },
-  click(ctx, out, t) {
-    const bus = place(ctx, out, 0.22);
-    hiss(ctx, bus, { t, freq: 3000, q: 2.4, attack: 0.0008, fall: 0.016, peak: 0.26 });
-    tone(ctx, bus, { t, from: 900, to: 1500, bend: 0.012, attack: 0.001, fall: 0.04, peak: 0.16 });
-  },
-  chime(ctx, out, t, variant) {
-    const bus = place(ctx, out, 0.55);
-    if (variant === 1) {
-      bell(ctx, bus, { t, freq: 1046, fall: 0.7, peak: 0.16 });
-      bell(ctx, bus, { t: t + 0.13, freq: 1568, fall: 1.2, peak: 0.18 });
-    } else if (variant === 2) {
-      [1318, 1760, 2093, 2637].forEach((f, i) => bell(ctx, bus, { t: t + i * 0.06, freq: f, fall: 0.8, peak: 0.1, pan: ((i % 3) - 1) * 0.5 }));
-    } else {
-      bell(ctx, bus, { t, freq: 1318, fall: 1.3, peak: 0.2 });
-      sub(ctx, bus, { t, from: 120, to: 60, fall: 0.25, peak: 0.12 });
-    }
-  },
-  tick(ctx, out, t) {
-    const bus = place(ctx, out, 0.18);
-    hiss(ctx, bus, { t, freq: 3800, q: 2.2, attack: 0.001, fall: 0.015, peak: 0.14 });
-  },
-  pluck(ctx, out, t) {
-    const bus = place(ctx, out, 0.35);
-    hiss(ctx, bus, { t, freq: 880, q: 18, attack: 0.002, fall: 0.28, peak: 0.4 });
-    bell(ctx, bus, { t, freq: 880, fall: 0.5, peak: 0.07 });
-  },
-  tok(ctx, out, t) {
-    const bus = place(ctx, out, 0.25);
-    tone(ctx, bus, { t, type: 'sine', from: 700, to: 420, bend: 0.03, attack: 0.001, fall: 0.07, peak: 0.3 });
-    hiss(ctx, bus, { t, freq: 2200, q: 1.5, attack: 0.001, fall: 0.02, peak: 0.1 });
-  },
-  sparkle(ctx, out, t) {
-    // the hero moment: a lift into it, a thump on the landing, shimmer after
-    const bus = place(ctx, out, 0.5);
-    whoosh(ctx, bus, { t, from: 700, to: 7000, fall: 0.3, peak: 0.13, q: 1.1 });
-    sub(ctx, bus, { t: t + 0.16, from: 170, to: 42, fall: 0.5, peak: 0.4 });
-    [1568, 2093, 2637, 3136].forEach((f, i) => {
-      bell(ctx, bus, { t: t + 0.16 + i * 0.045, freq: f, fall: 1.1 - i * 0.12, peak: 0.12, pan: ((i % 3) - 1) * 0.45 });
-    });
-  },
-};
-
-const STYLES = { studio: STUDIO, paper: PAPER };
-
-/** Schedule one effect, honouring the panel's switches. */
-export function trigger(ctx, out, name, t, sound) {
-  const group = sound.fx[groupOf[name]];
-  if (!sound.on || !group || !group.on) return;
-  const g = ctx.createGain();
-  g.gain.value = group.volume * sound.master;
-  g.connect(out);
-  const set = STYLES[sound.style] || STUDIO;
-  set[name]?.(ctx, g, Math.max(t, ctx.currentTime || 0), group.variant || 0);
-}
-
-/** The whole soundtrack, rendered off-screen: effects at their cuts, music underneath. */
-export async function renderMix(cuts, sound, music, seconds) {
+/**
+ * The soundtrack rendered off-screen for the export: every cue at its time,
+ * your own audio underneath if you added some.
+ */
+export async function renderMix(cues, sound, music, seconds = SPAN) {
   const rate = 48000;
-  const ctx = new OfflineAudioContext(2, Math.ceil((seconds + 0.5) * rate), rate);
-  let t = 0.02;
-  for (const cut of cuts) {
-    for (const name of cut.sfx || []) trigger(ctx, ctx.destination, name, t, sound);
-    t += cut.hold;
+  const length = Math.ceil((seconds + 0.5) * rate);
+  const off = new OfflineAudioContext(2, length, rate);
+  const master = sound.on === false ? 0 : sound.master ?? 0.8;
+
+  if (hasSamples()) {
+    for (const cue of cues) {
+      if (cue.at > seconds) continue;
+      playCue(off, off.destination, cue, cue.at, master);
+    }
+  } else {
+    const buf = await theBed();
+    if (buf) {
+      const src = off.createBufferSource();
+      src.buffer = buf;
+      const g = off.createGain();
+      g.gain.value = master;
+      src.connect(g);
+      g.connect(off.destination);
+      src.start(0);
+    }
   }
+
   if (music && music.buffer && music.on) {
-    const src = ctx.createBufferSource();
+    const src = off.createBufferSource();
     src.buffer = music.buffer;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(music.volume * sound.master, 0);
-    g.gain.setValueAtTime(music.volume * sound.master, Math.max(0.01, seconds - 0.4));
+    const g = off.createGain();
+    g.gain.setValueAtTime(music.volume * master, 0);
+    g.gain.setValueAtTime(music.volume * master, Math.max(0.01, seconds - 0.4));
     g.gain.linearRampToValueAtTime(0.0001, seconds + 0.4);
     src.connect(g);
-    g.connect(ctx.destination);
+    g.connect(off.destination);
     src.start(0);
     src.stop(seconds + 0.45);
   }
-  return ctx.startRendering();
+  return off.startRendering();
 }
 
 /** An AudioBuffer as a plain 16-bit WAV file, for when a browser cannot pack AAC. */

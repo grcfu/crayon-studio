@@ -7,19 +7,27 @@
 //
 // A saved thumbnail keeps the photographs AND the cut-outs already made from
 // them, so opening an old one never has to download the model again.
+//
+// The intro's sound files live here too, on their own shelf. They are kept out
+// of the repo deliberately: the licence on them covers putting them in a video,
+// not handing the files on to other people, which is what a public repo does.
 
 const DB = 'crayon-studio';
 const SHELF = 'thumbnails';
+const SOUNDS = 'sounds';
 let opening = null;
 
 function open() {
   if (!opening) {
     opening = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB, 1);
+      const req = indexedDB.open(DB, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(SHELF)) {
           db.createObjectStore(SHELF, { keyPath: 'id' }).createIndex('savedAt', 'savedAt');
+        }
+        if (!db.objectStoreNames.contains(SOUNDS)) {
+          db.createObjectStore(SOUNDS, { keyPath: 'id' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -29,11 +37,11 @@ function open() {
   return opening;
 }
 
-async function run(mode, work) {
+async function run(mode, work, shelf = SHELF) {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(SHELF, mode);
-    const out = work(tx.objectStore(SHELF));
+    const tx = db.transaction(shelf, mode);
+    const out = work(tx.objectStore(shelf));
     tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : out);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
@@ -56,6 +64,22 @@ export async function get(id) {
 
 export async function remove(id) {
   return run('readwrite', (shelf) => shelf.delete(id));
+}
+
+// ---------------------------------------------------------------- the sounds
+// One record per sound name: { id: 'pencil', file: Blob, filename: '…' }.
+
+export async function putSound(record) {
+  await run('readwrite', (s) => s.put(record), SOUNDS);
+  return record.id;
+}
+
+export async function allSounds() {
+  return (await run('readonly', (s) => s.getAll(), SOUNDS)) || [];
+}
+
+export async function removeSound(id) {
+  return run('readwrite', (s) => s.delete(id), SOUNDS);
 }
 
 /** Roughly how much room the saved thumbnails are taking up. */

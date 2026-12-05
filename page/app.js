@@ -4,7 +4,11 @@
 
 import { still, FRAME } from '../src/still.js';
 import { frames } from '../src/frames.js';
-import { GROUPS, defaultSound, trigger, renderMix, toWav } from './sound.js';
+import {
+  defaultSound, renderMix, toWav, restoreSounds, addSoundFiles, dropSound,
+  hasSamples, loadedSounds, cueIsReady, auditionCue, playCue, startBed, stopBed, live,
+} from './sound.js';
+import { SOUNDS, SPAN, loadCues, saveCues, defaultCues, newCue } from './cues.js';
 import { banner, BANNER } from '../src/banner.js';
 import {
   drawThumb, newBlock, layoutBlock, THUMB, PALETTES, EDGES, inkFor,
@@ -40,6 +44,7 @@ const state = {
   pajama: '',
   show: Object.fromEntries(Object.keys(PROP_NAMES).map((k) => [k, true])),
   sound: defaultSound(),
+  cues: loadCues(),
   banner: { name: 'grace fu', guide: true, gesture: 'boba', side: 'right', big: false },
   end: { text: 'thanks for watching', layout: 'subscribe' },
   thumb: {
@@ -215,13 +220,9 @@ function sharpen(options) {
   }, 90);
 }
 
-// ---- the speaker: one audio context, woken by the first press of play
-let actx = null;
-function audio() {
-  if (!actx) actx = new AudioContext();
-  if (actx.state === 'suspended') actx.resume();
-  return actx;
-}
+// ---- the speaker: one audio context, shared with sound.js so that a sample
+// decoded there can be played here without being copied between contexts
+const audio = live;
 let lastFired = -1;
 let musicNode = null;
 function startMusic(at) {
@@ -262,13 +263,8 @@ function cutAt(t) {
 
 function draw(i) {
   cut = Math.max(0, Math.min(i, cuts.length - 1));
-  if (playing && cut !== lastFired) {
-    lastFired = cut;
-    if (state.sound.on && cuts[cut]?.sfx) {
-      const a = audio();
-      for (const name of cuts[cut].sfx) trigger(a, a.destination, name, a.currentTime + 0.01, state.sound);
-    }
-  }
+  // sound no longer rides on the cuts; it runs off the clock in tick(), so a
+  // cue can sit anywhere, including between two cuts
   const canvas = cache.get(cuts[cut]?.key);
   if (canvas && mode === 'intro') ctx.drawImage(canvas, 0, 0, PREVIEW.width, PREVIEW.height);
   if (!playing && mode === 'intro' && cuts[cut]) sharpen(JSON.parse(cuts[cut].key));
@@ -280,16 +276,35 @@ function draw(i) {
   });
 }
 
+// Which cues have already gone off this run. Firing is done by looking at the
+// stretch of time each frame covers rather than by asking "is it this cue's
+// turn", because a frame can easily be longer than the gap between two taps of
+// typing and a cue that falls inside one must not be skipped.
+let fired = new Set();
+function fireCuesBetween(from, to) {
+  if (!state.sound.on || !hasSamples()) return;
+  const a = live();
+  for (const cue of state.cues) {
+    if (fired.has(cue.id) || cue.at <= from || cue.at > to) continue;
+    fired.add(cue.id);
+    // a cue a little way ahead is scheduled, not rushed out now
+    playCue(a, a.destination, cue, a.currentTime + Math.max(0, cue.at - to) + 0.005, state.sound.master);
+  }
+}
+
 function tick(now) {
   if (!playing) return;
+  const was = clock;
   clock += (now - lastTick) / 1000;
   lastTick = now;
   if (clock >= total) {
     clock = total;
     playing = false;
     stopMusic();
+    stopBed();
     $('play').textContent = 'replay';
   }
+  fireCuesBetween(was, clock);
   draw(cutAt(clock));
   if (playing) requestAnimationFrame(tick);
 }
@@ -299,13 +314,18 @@ function play() {
   if (playing) {
     playing = false;
     stopMusic();
+    stopBed();
     $('play').textContent = 'play';
     return;
   }
   if (clock >= total - 0.01) clock = 0;
   lastFired = clock === 0 ? -1 : cutAt(clock);
+  // anything already behind the playhead counts as spent
+  fired = new Set(state.cues.filter((c) => c.at <= clock).map((c) => c.id));
   audio();
   startMusic(clock);
+  // with none of your own files loaded, the committed mix stands in
+  if (state.sound.on && !hasSamples()) startBed(clock, state.sound.master);
   playing = true;
   $('play').textContent = 'pause';
   lastTick = performance.now();
@@ -315,6 +335,7 @@ function play() {
 function seekCut(i) {
   playing = false;
   stopMusic();
+  stopBed();
   $('play').textContent = 'play';
   clock = startOf(Math.max(0, Math.min(i, cuts.length - 1)));
   draw(cutAt(clock));
@@ -438,69 +459,181 @@ for (const [key, label] of Object.entries(PROP_NAMES)) {
 }
 
 // ------------------------------------------------------------ sound panel
-const DEMO = { drawing: 'scribble', pops: 'props', roller: 'boing', typing: 'key2', subscribe: 'chime', grab: 'pluck', reveal: 'sparkle' };
-{
-  const panel = $('soundpanel');
-  const master = document.createElement('div');
-  master.className = 'fxrow';
-  master.innerHTML = `<input type="checkbox" checked title="sounds while playing"><span class="name">sounds while playing</span><input type="range" min="0" max="1" step="0.05" value="${state.sound.master}" title="master volume">`;
-  master.children[0].onchange = (e) => (state.sound.on = e.target.checked);
-  master.children[2].oninput = (e) => (state.sound.master = Number(e.target.value));
-  panel.appendChild(master);
+// One row per cue: when it happens, what it is, how loud, and a way to throw it
+// away. The cue sheet is the thing being edited here, not the drawing, so
+// nothing in this panel ever makes the intro redraw.
 
-  for (const [key, group] of Object.entries(GROUPS)) {
-    const fx = state.sound.fx[key];
+let pickedCue = null; // the cue being worked on
+
+function soundNote(text) {
+  $('soundnote').textContent = text || '';
+}
+
+function cueChanged({ save = true } = {}) {
+  state.cues.sort((a, b) => a.at - b.at);
+  if (save) saveCues(state.cues);
+  buildCues();
+}
+
+function buildCues() {
+  const list = $('cuelist');
+  list.innerHTML = '';
+  const names = Object.keys(SOUNDS);
+
+  for (const cue of state.cues) {
     const row = document.createElement('div');
-    row.className = 'fxrow';
-    const tickbox = document.createElement('input');
-    tickbox.type = 'checkbox';
-    tickbox.checked = true;
-    tickbox.onchange = () => (fx.on = tickbox.checked);
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = group.label;
-    row.append(tickbox, name);
-    if (group.variants) {
-      const dots = document.createElement('span');
-      dots.className = 'vdots';
-      group.variants.forEach((label, v) => {
-        const dot = document.createElement('button');
-        dot.className = 'vdot' + (v === 0 ? ' on' : '');
-        dot.title = label;
-        dot.onclick = () => {
-          fx.variant = v;
-          dots.querySelectorAll('.vdot').forEach((d, k) => d.classList.toggle('on', k === v));
-          hear(key);
-        };
-        dots.appendChild(dot);
-      });
-      row.appendChild(dots);
+    row.className = 'cue' + (cue === pickedCue ? ' on' : '') + (cueIsReady(cue) ? '' : ' silent');
+    row.onclick = (e) => {
+      if (e.target.closest('input, select, button')) return;
+      pickedCue = cue === pickedCue ? null : cue;
+      buildCues();
+      markCues();
+    };
+
+    const at = document.createElement('input');
+    at.type = 'number';
+    at.className = 'at';
+    at.min = 0; at.max = SPAN; at.step = 0.01;
+    at.value = cue.at.toFixed(2);
+    at.title = 'when it happens, in seconds';
+    at.onchange = () => {
+      cue.at = Math.max(0, Math.min(Number(at.value) || 0, SPAN));
+      cueChanged();
+      markCues();
+    };
+
+    const what = document.createElement('select');
+    what.className = 'what';
+    for (const n of names) {
+      const o = document.createElement('option');
+      o.value = n;
+      o.textContent = SOUNDS[n].label;
+      o.selected = n === cue.sound;
+      what.appendChild(o);
     }
+    what.onchange = () => {
+      cue.sound = what.value;
+      cue.slice = 0;
+      cueChanged();
+      auditionCue(cue, state.sound.master);
+    };
+
+    const note = document.createElement('span');
+    note.className = 'note';
+    note.textContent = cue.note;
+
     const vol = document.createElement('input');
     vol.type = 'range';
-    vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = fx.volume;
-    vol.title = 'volume';
-    vol.oninput = () => (fx.volume = Number(vol.value));
-    const demo = document.createElement('button');
-    demo.className = 'mini';
-    demo.textContent = '▸';
-    demo.title = 'hear it';
-    demo.onclick = () => hear(key);
-    row.append(vol, demo);
-    panel.appendChild(row);
+    vol.min = 0; vol.max = 1; vol.step = 0.02;
+    vol.value = cue.gain;
+    vol.title = 'how loud';
+    vol.oninput = () => { cue.gain = Number(vol.value); };
+    vol.onchange = () => { saveCues(state.cues); auditionCue(cue, state.sound.master); };
+
+    const hear = document.createElement('button');
+    hear.className = 'mini';
+    hear.textContent = '▸';
+    hear.title = 'hear just this one';
+    hear.onclick = () => {
+      if (!auditionCue(cue, state.sound.master)) {
+        soundNote(`nothing loaded for “${SOUNDS[cue.sound].label}” yet`);
+      }
+    };
+
+    const kill = document.createElement('button');
+    kill.className = 'mini';
+    kill.textContent = '×';
+    kill.title = 'take this sound out';
+    kill.onclick = () => {
+      state.cues = state.cues.filter((c) => c !== cue);
+      if (pickedCue === cue) pickedCue = null;
+      cueChanged();
+      markCues();
+    };
+
+    row.append(at, what, note, vol, hear, kill);
+    list.appendChild(row);
   }
-  function hear(key) {
-    const a = audio();
-    trigger(a, a.destination, DEMO[key], a.currentTime + 0.02, { ...state.sound, on: true, fx: { ...state.sound.fx, [key]: { ...state.sound.fx[key], on: true } } });
+
+  const loaded = loadedSounds();
+  const missing = [...new Set(state.cues.map((c) => c.sound))].filter((n) => !loaded.includes(n));
+  $('soundcount').textContent = loaded.length
+    ? `${loaded.length} sound${loaded.length === 1 ? '' : 's'} loaded`
+    : 'no sounds loaded — the preview falls back to the mixed version';
+  if (missing.length) {
+    soundNote(`still nothing for: ${missing.map((n) => SOUNDS[n].label).join(', ')}`);
+  } else if (loaded.length) {
+    soundNote('');
   }
 }
 
-$('soundstyle').querySelectorAll('.choice').forEach((b) => {
-  b.onclick = () => {
-    $('soundstyle').querySelectorAll('.choice').forEach((x) => x.classList.toggle('on', x === b));
-    state.sound.style = b.dataset.v;
-  };
-});
+/** Overlaid on the preview timeline so you can see where the sounds sit. */
+function markCues() { /* filled in by the cue strip */ }
+
+async function takeSoundFiles(files) {
+  if (!files || !files.length) return;
+  soundNote('reading…');
+  const { got, stuck } = await addSoundFiles([...files], soundNote);
+  buildCues();
+  if (got.length) {
+    const made = got.map((g) => SOUNDS[g.name].label).join(', ');
+    soundNote(`loaded ${made}${stuck.length ? ` · could not place ${stuck.join(', ')}` : ''}`);
+  } else {
+    soundNote(`could not tell what ${stuck.join(', ')} ${stuck.length === 1 ? 'is' : 'are'} — rename the file after the sound, like click.mp3`);
+  }
+}
+
+$('soundfiles').onchange = (e) => takeSoundFiles(e.target.files);
+
+{
+  const drop = $('sounddrop');
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  drop.addEventListener('dragover', (e) => { stop(e); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', (e) => { stop(e); drop.classList.remove('over'); });
+  drop.addEventListener('drop', (e) => {
+    stop(e);
+    drop.classList.remove('over');
+    takeSoundFiles(e.dataTransfer.files);
+  });
+}
+
+$('soundon').onchange = (e) => {
+  state.sound.on = e.target.checked;
+  if (!state.sound.on) stopBed();
+};
+$('soundmaster').oninput = (e) => (state.sound.master = Number(e.target.value));
+
+$('cueadd').onclick = () => {
+  const cue = newCue(Math.min(clock, SPAN));
+  state.cues.push(cue);
+  pickedCue = cue;
+  cueChanged();
+  markCues();
+};
+
+$('cuereset').onclick = () => {
+  state.cues = defaultCues();
+  pickedCue = null;
+  cueChanged();
+  markCues();
+  soundNote('back to where the sounds started out');
+};
+
+$('cueplay').onclick = async () => {
+  if (hasSamples()) {
+    const a = audio();
+    const base = a.currentTime + 0.06;
+    for (const cue of state.cues) playCue(a, a.destination, cue, base + cue.at, state.sound.master);
+    soundNote('playing the whole bed');
+  } else if (await startBed(0, state.sound.master)) {
+    soundNote('playing the mixed version — load your files to edit it');
+  } else {
+    soundNote('no sounds to play yet');
+  }
+};
+
+restoreSounds().then(() => buildCues());
+buildCues();
 
 $('musicfile').onchange = async (e) => {
   const file = e.target.files[0];
@@ -581,7 +714,7 @@ async function exportMp4(scale) {
     let aacOk = false;
     if ($('withsound').checked) {
       $('exporting-text').textContent = 'mixing the sound…';
-      soundtrack = await renderMix(list, { ...state.sound, on: true }, music, seconds);
+      soundtrack = await renderMix(state.cues, { ...state.sound, on: true }, music, seconds);
       if ('AudioEncoder' in window) aacOk = (await AudioEncoder.isConfigSupported(AAC)).supported;
     }
 
@@ -1573,8 +1706,8 @@ if ($('tnew')) {
 
 // ---- how a brand new thumbnail starts out
 T().blocks = [
-  newBlock('text', { text: 'finals week', at: [0.06, 0.2], size: 0.16, edge: 'shadow' }),
-  newBlock('text', { text: 'at washu', at: [0.06, 0.4], size: 0.12, color: '#ffd23f', edge: 'shadow' }),
+  newBlock('text', { text: 'finals week', at: [0.06, 0.2], size: 0.16 }),
+  newBlock('text', { text: 'at washu', at: [0.06, 0.4], size: 0.12, color: '#ffd23f' }),
   newBlock('sticker', { text: 'hour 11 :/', at: [0.06, 0.76] }),
 ];
 buildItems();

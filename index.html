@@ -229,13 +229,22 @@
 
     <details open class="only-intro">
       <summary>sound</summary>
-      <label>the style of the effects</label>
-      <div class="choices" id="soundstyle">
-        <button class="choice on" data-v="studio">studio</button>
-        <button class="choice" data-v="paper">paper</button>
+      <div id="sounddrop">
+        <span>drop your sound files here</span>
+        <input id="soundfiles" type="file" accept="audio/*" multiple>
+        <span id="soundcount" class="hint"></span>
       </div>
-      <p class="hint">studio: layered, with room around them, like an editing app. paper: small and dry, pencil-on-desk.</p>
-      <div id="soundpanel"></div>
+      <div class="row">
+        <button id="cueplay" class="big ghost">play the whole bed</button>
+        <button id="cueadd" class="mini" title="add a sound at the playhead">+</button>
+        <button id="cuereset" class="mini" title="back to the original cues">↺</button>
+      </div>
+      <div id="cuelist"></div>
+      <p class="hint" id="soundnote"></p>
+      <label class="checkline"><input id="soundon" type="checkbox" checked> sounds while playing</label>
+      <label>how loud, overall</label>
+      <input id="soundmaster" type="range" min="0" max="1" step="0.05" value="0.8">
+      <p class="hint">the files stay in this browser and never go into the repo — their licence covers putting them in a video, not handing them on. name a file after its sound (click.mp3, boing.mp3) and it finds its own row.</p>
       <label>your own audio, underneath the effects</label>
       <div class="row">
         <input id="musicfile" type="file" accept="audio/*">
@@ -245,7 +254,7 @@
         <input id="musicvol" type="range" min="0" max="1" step="0.05" value="0.6" title="music volume">
         <button id="musicx" class="mini" title="remove">×</button>
       </div>
-      <p class="hint">every effect is made from scratch in code, so none of it can ever get a copyright claim. the preview plays them live; press the little ▸ to hear one on its own.</p>
+      <p class="hint">press ▸ on a row to hear that one on its own, × to take it out. the number on the left is when it happens, in seconds.</p>
     </details>
   </aside>
 </main>
