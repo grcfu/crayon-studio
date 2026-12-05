@@ -27,12 +27,14 @@ export const SPAN = 7.46;
 export const SOUNDS = {
   pencil: {
     label: 'pencil',
+    mark: 'pe',
     match: ['pencil', 'write', 'scribble', 'sketch', 'draw'],
     slices: [[2.0, 2.34]],
     fade: [0.02, 0.04],
   },
   whoosh: {
     label: 'whoosh',
+    mark: 'wh',
     match: ['whoosh', 'swoosh', 'transition'],
     slices: [[0.3, 1.05]],
     fade: [0.04, 0.04],
@@ -40,18 +42,21 @@ export const SOUNDS = {
   },
   pop: {
     label: 'pop',
+    mark: 'po',
     match: ['pop', 'bubble', 'blip'],
     slices: [[0.08, 0.36]],
     fade: [0.01, 0.04],
   },
   swish: {
     label: 'swish',
+    mark: 'sw',
     match: ['swish', 'swipe', 'woosh'],
     slices: [[0.2, 0.58]],
     fade: [0.016, 0.04],
   },
   key: {
     label: 'key tap',
+    mark: 'ky',
     match: ['keyboard', 'typing', 'type', 'key'],
     // six different taps lifted out of one recording. Repeating a single tap
     // fifteen times does not sound like typing, it sounds like a machine.
@@ -63,30 +68,35 @@ export const SOUNDS = {
   },
   click: {
     label: 'mouse click',
+    mark: 'cl',
     match: ['click', 'mouse'],
     slices: [[0.14, 0.42]],
     fade: [0.01, 0.04],
   },
   chime: {
     label: 'chime',
+    mark: 'ch',
     match: ['success', 'chime', 'vibraphone', 'notification', 'bell', 'ding'],
     slices: [[0.01, 1.35]],
     fade: [0.004, 0.35],
   },
   pickup: {
     label: 'pick up',
+    mark: 'pu',
     match: ['pick', 'pickup', 'item', 'grab', 'collect'],
     slices: [[0.06, 0.9]],
     fade: [0.01, 0.04],
   },
   sparkle: {
     label: 'sparkle',
+    mark: 'sp',
     match: ['sparkle', 'magic', 'wink', 'twinkle', 'shimmer'],
     slices: [[0.02, 0.76]],
     fade: [0.01, 0.04],
   },
   boing: {
     label: 'boing',
+    mark: 'bo',
     match: ['boing', 'spring', 'sproing', 'bounce'],
     slices: null, // nothing loaded for this one yet
     fade: [0.006, 0.05],

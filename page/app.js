@@ -5,7 +5,7 @@
 import { still, FRAME } from '../src/still.js';
 import { frames } from '../src/frames.js';
 import {
-  defaultSound, renderMix, toWav, restoreSounds, addSoundFiles, dropSound,
+  defaultSound, renderMix, toWav, restoreSounds, addSoundFiles,
   hasSamples, loadedSounds, cueIsReady, auditionCue, playCue, startBed, stopBed, live,
 } from './sound.js';
 import { SOUNDS, SPAN, loadCues, saveCues, defaultCues, newCue } from './cues.js';
@@ -270,6 +270,7 @@ function draw(i) {
   if (!playing && mode === 'intro' && cuts[cut]) sharpen(JSON.parse(cuts[cut].key));
   else sharpToken++;
   $('clock').textContent = `${clock.toFixed(1)}s / ${total.toFixed(1)}s`;
+  moveHead();
   $('cutlabel').textContent = `cut ${cut + 1} of ${cuts.length}`;
   [...$('timeline').children].forEach((seg, k) => {
     seg.className = 'seg' + (k < cut ? ' done' : k === cut ? ' now' : '');
@@ -473,6 +474,7 @@ function cueChanged({ save = true } = {}) {
   state.cues.sort((a, b) => a.at - b.at);
   if (save) saveCues(state.cues);
   buildCues();
+  markCues();
 }
 
 function buildCues() {
@@ -499,7 +501,6 @@ function buildCues() {
     at.onchange = () => {
       cue.at = Math.max(0, Math.min(Number(at.value) || 0, SPAN));
       cueChanged();
-      markCues();
     };
 
     const what = document.createElement('select');
@@ -548,7 +549,6 @@ function buildCues() {
       state.cues = state.cues.filter((c) => c !== cue);
       if (pickedCue === cue) pickedCue = null;
       cueChanged();
-      markCues();
     };
 
     row.append(at, what, note, vol, hear, kill);
@@ -567,14 +567,89 @@ function buildCues() {
   }
 }
 
-/** Overlaid on the preview timeline so you can see where the sounds sit. */
-function markCues() { /* filled in by the cue strip */ }
+// ---------------------------------------------------------------- the strip
+// The same seven and a half seconds as the cut timeline above it, with a pin
+// for every sound. Seeing them spread out is the quickest way to notice that
+// four things land on top of each other, or that a stretch has gone quiet.
+
+const EDGE = 9; // room at each end so a pin at 0s is not half off the side
+
+function placePin(pin, at) {
+  pin.style.left = `calc((100% - ${EDGE * 2}px) * ${Math.max(0, Math.min(at / SPAN, 1))} + ${EDGE}px)`;
+}
+
+function markCues() {
+  const strip = $('cuestrip');
+  strip.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'head';
+  head.id = 'cuehead';
+  strip.appendChild(head);
+
+  for (const cue of state.cues) {
+    const pin = document.createElement('div');
+    pin.className = 'pin' + (cue === pickedCue ? ' on' : '') + (cueIsReady(cue) ? '' : ' silent');
+    pin.textContent = SOUNDS[cue.sound]?.mark || '??';
+    pin.title = `${cue.at.toFixed(2)}s · ${SOUNDS[cue.sound]?.label} · ${cue.note}`;
+    placePin(pin, cue.at);
+
+    pin.onpointerdown = (e) => {
+      e.preventDefault();
+      const rect = strip.getBoundingClientRect();
+      const span = Math.max(1, rect.width - EDGE * 2);
+      const grabbedAt = cue.at;
+      const from = e.clientX;
+      let moved = false;
+      pin.setPointerCapture(e.pointerId);
+      pin.classList.add('dragging');
+      pickedCue = cue;
+      buildCues();
+      [...strip.querySelectorAll('.pin')].forEach((p) => p.classList.remove('on'));
+      pin.classList.add('on');
+
+      pin.onpointermove = (ev) => {
+        const shift = ((ev.clientX - from) / span) * SPAN;
+        if (Math.abs(ev.clientX - from) > 2) moved = true;
+        cue.at = Math.max(0, Math.min(grabbedAt + shift, SPAN));
+        placePin(pin, cue.at);
+        pin.title = `${cue.at.toFixed(2)}s · ${SOUNDS[cue.sound]?.label} · ${cue.note}`;
+        // keep the row in step without rebuilding the list on every frame
+        const row = [...$('cuelist').children].find((r) => r.classList.contains('on'));
+        if (row) row.querySelector('.at').value = cue.at.toFixed(2);
+      };
+
+      pin.onpointerup = () => {
+        pin.onpointermove = null;
+        pin.onpointerup = null;
+        pin.classList.remove('dragging');
+        if (moved) {
+          cueChanged();
+          auditionCue(cue, state.sound.master);
+        } else {
+          markCues();
+        }
+      };
+    };
+
+    strip.appendChild(pin);
+  }
+  moveHead();
+}
+
+function moveHead() {
+  const head = $('cuehead');
+  if (!head) return;
+  const frac = Math.max(0, Math.min(clock / SPAN, 1));
+  head.style.left = `calc((100% - ${EDGE * 2}px) * ${frac} + ${EDGE}px)`;
+}
 
 async function takeSoundFiles(files) {
   if (!files || !files.length) return;
   soundNote('reading…');
   const { got, stuck } = await addSoundFiles([...files], soundNote);
   buildCues();
+  markCues();
   if (got.length) {
     const made = got.map((g) => SOUNDS[g.name].label).join(', ');
     soundNote(`loaded ${made}${stuck.length ? ` · could not place ${stuck.join(', ')}` : ''}`);
@@ -608,14 +683,12 @@ $('cueadd').onclick = () => {
   state.cues.push(cue);
   pickedCue = cue;
   cueChanged();
-  markCues();
 };
 
 $('cuereset').onclick = () => {
   state.cues = defaultCues();
   pickedCue = null;
   cueChanged();
-  markCues();
   soundNote('back to where the sounds started out');
 };
 
@@ -632,8 +705,9 @@ $('cueplay').onclick = async () => {
   }
 };
 
-restoreSounds().then(() => buildCues());
+restoreSounds().then(() => { buildCues(); markCues(); });
 buildCues();
+markCues();
 
 $('musicfile').onchange = async (e) => {
   const file = e.target.files[0];

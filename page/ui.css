@@ -81,6 +81,23 @@ main {
 #timeline .seg.done { background: var(--honey); }
 #timeline .seg.now { background: var(--navy); }
 #timeline .seg.beat { outline: 1.5px solid var(--pencil); outline-offset: -1.5px; }
+/* every sound, laid along the same seven and a half seconds as the cuts above */
+#cuestrip {
+  position: relative; height: 30px; margin-top: 4px; user-select: none;
+  border: 2px solid var(--ink); border-radius: 8px; background: var(--card);
+  overflow: hidden; touch-action: none;
+}
+#cuestrip .pin {
+  position: absolute; top: 3px; bottom: 3px; width: 17px; margin-left: -8.5px;
+  border: 2px solid var(--ink); border-radius: 5px; background: var(--butter);
+  cursor: grab; display: grid; place-items: center;
+  font-size: 8px; font-weight: 700; line-height: 1; color: var(--ink); overflow: hidden;
+}
+#cuestrip .pin:hover { background: var(--honey); z-index: 3; }
+#cuestrip .pin.on { background: var(--navy); color: var(--paper); border-color: var(--navy); z-index: 4; }
+#cuestrip .pin.silent { background: var(--paper); border-style: dashed; opacity: 0.6; }
+#cuestrip .pin.dragging { cursor: grabbing; z-index: 5; }
+#cuestrip .head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--navy); opacity: 0.55; pointer-events: none; }
 #cutlabel { font-size: 13px; color: var(--pencil); margin: 8px 2px; min-height: 1em; }
 
 #panel details {

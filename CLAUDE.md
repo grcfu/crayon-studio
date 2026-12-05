@@ -33,6 +33,27 @@ inked with `strokeShape`, so it swells and tapers like every other line.
 - Saved thumbnails live in IndexedDB (`page/vault.js`), photos and cut-outs and
   all, so opening an old one never downloads the model again. Still local only.
 
+## Sound
+
+The effects are real recordings now, not synthesis. `page/cues.js` is the
+sheet: one entry per sound with a time, a file, a volume. It is deliberately
+separate from `src/frames.js`, so a sound can sit anywhere rather than only
+where one cut gives way to the next, and so a cue can be dragged or thrown
+away without touching the drawing.
+
+- Firing runs off the clock in `tick()`, not off cut indices. A frame is
+  easily longer than the gap between two taps of typing.
+- Every file is trimmed to its useful part, snapped to where the sound
+  actually starts, and normalised. A cue whose file opens on 90ms of silence
+  lands 90ms late, which feels wrong without being obvious.
+- **Sound files never go in this repo.** Their licence covers putting them in
+  a video, not passing the files on, which is what a public repo does. They
+  live in IndexedDB beside the thumbnails. The one committed audio file is
+  `page/intro-sound.mp3`, a mixed-down bed so the page has sound for anyone
+  who has loaded nothing — rendered by the same code path as live playback so
+  the two cannot drift.
+- Typing uses six different taps. One tap repeated sounds like a machine.
+
 ## Working with Grace
 
 - Confirm the plan with her before building something new.
