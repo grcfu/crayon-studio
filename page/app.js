@@ -1233,8 +1233,8 @@ function buildSelected() {
   line.className = 'checkline';
   const lineBox = document.createElement('input');
   lineBox.type = 'checkbox';
-  lineBox.checked = !!layer.outline;
-  lineBox.onchange = (e) => { remember(); layer.outline = e.target.checked; drawThumbnail(); };
+  lineBox.checked = (layer.rim || 'none') !== 'none';
+  lineBox.onchange = (e) => { remember(); layer.rim = e.target.checked ? 'pen' : 'none'; drawThumbnail(); };
   line.append(lineBox, document.createTextNode(' draw a pen line round it'));
 
   box.append(cut, line);
@@ -1261,7 +1261,7 @@ async function addPhotos(files) {
         cutImage: null,
         contour: null,
         cut: false,
-        outline: true,
+        rim: 'pen',
         hidden: false,
         locked: false,
         x: 0,
@@ -1406,7 +1406,7 @@ const HISTORY_MAX = 30;
 function snapshot() {
   return {
     blocks: JSON.parse(JSON.stringify(T().blocks)),
-    places: T().layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale, cut: l.cut, outline: l.outline, hidden: l.hidden, locked: l.locked })),
+    places: T().layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale, cut: l.cut, rim: l.rim, hidden: l.hidden, locked: l.locked })),
     picked,
   };
 }
@@ -1627,7 +1627,7 @@ async function packThumb() {
   for (const layer of T().layers) {
     layers.push({
       name: layer.name, x: layer.x, y: layer.y, scale: layer.scale,
-      cut: layer.cut, outline: layer.outline, hidden: layer.hidden,
+      cut: layer.cut, rim: layer.rim, hidden: layer.hidden,
       locked: layer.locked, seed: layer.seed, file: layer.file || null,
       cutPng: layer.cutImage ? await asBlob(layer.cutImage, 'image/png') : null,
     });
@@ -1695,7 +1695,7 @@ async function unpackThumb(record, { fresh = false } = {}) {
       id: `L${++layerId}`, name: saved.name, file: saved.file,
       image: saved.file ? await readImage(saved.file) : null,
       cutImage: null, contour: null,
-      cut: saved.cut, outline: saved.outline, hidden: saved.hidden,
+      cut: saved.cut, rim: saved.rim || (saved.outline ? 'pen' : 'none'), hidden: saved.hidden,
       locked: !!saved.locked, x: saved.x, y: saved.y, scale: saved.scale, seed: saved.seed,
     };
     if (saved.cutPng) {

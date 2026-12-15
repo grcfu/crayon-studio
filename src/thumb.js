@@ -99,6 +99,22 @@ export const EDGES = {
   outline: 'outline',
 };
 
+/**
+ * What goes round a lifted-out photograph. Named apart from EDGES above,
+ * which is about what sits behind a word.
+ *
+ * `pen` is the studio's own line, traced and inked so it swells and tapers.
+ * The other two are bands of colour lying under the picture rather than lines
+ * drawn on top of it, which is the only way to get the thick even rim that
+ * makes a cut-out read as a sticker.
+ */
+export const RIMS = {
+  none: 'nothing',
+  pen: 'pen line',
+  sticker: 'sticker',
+  scissors: 'scissors',
+};
+
 // -------------------------------------------------------------- the drawing
 
 /**
@@ -130,20 +146,36 @@ function fit(box, width, height, edge = 0.012) {
  * person standing in the picture, so it is scaled to fit inside the height
  * instead: covering would blow a tall portrait up until only a nostril shows.
  */
-function drawPhoto(ctx, layer, width, height) {
+/**
+ * Where a photograph lands on the frame. Worked out on its own because a rim
+ * has to be laid down before the picture goes on top of it, and both need to
+ * agree about where that is to the pixel.
+ */
+export function placeOf(layer, width, height) {
   const img = layer.cut && layer.cutImage ? layer.cutImage : layer.image;
-  if (!img) return;
-  const natural = img.width / img.height;
+  if (!img) return null;
   const base = layer.cut
     ? Math.min(width / img.width, height / img.height)
     : Math.max(width / img.width, height / img.height);
   const k = base * (layer.scale || 1);
   const w = img.width * k;
   const h = img.height * k;
-  const x = width / 2 - w / 2 + (layer.x || 0) * width;
-  const y = height / 2 - h / 2 + (layer.y || 0) * height;
-  ctx.drawImage(img, x, y, w, h);
-  layer.placed = { x, y, w, h, k, natural };
+  return {
+    img,
+    k,
+    w,
+    h,
+    x: width / 2 - w / 2 + (layer.x || 0) * width,
+    y: height / 2 - h / 2 + (layer.y || 0) * height,
+    natural: img.width / img.height,
+  };
+}
+
+function drawPhoto(ctx, layer, width, height) {
+  const at = placeOf(layer, width, height);
+  if (!at) return;
+  ctx.drawImage(at.img, at.x, at.y, at.w, at.h);
+  layer.placed = at;
 }
 
 /**
@@ -357,8 +389,9 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
   // the back forwards: last in the list goes down first
   for (const layer of [...(state.layers || [])].reverse()) {
     if (layer.hidden) continue;
+    const rim = layer.cut ? layer.rim || 'none' : 'none';
     drawPhoto(ctx, layer, width, height);
-    if (layer.cut && layer.outline) drawInkEdge(ctx, layer, colours.pen, width, height);
+    if (rim === 'pen') drawInkEdge(ctx, layer, colours.pen, width, height);
   }
 
   const shown = (state.blocks || []).filter((b) => !b.hidden && b.text);
