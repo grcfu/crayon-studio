@@ -14,10 +14,22 @@
 
 const MODEL = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/dist/index.mjs';
 
-// The code and the model weights live in different places. Left alone the
-// library pulls its weights from its own host; pointing it at the same CDN the
-// code came from is both faster and far likelier to be reachable.
-const WEIGHTS = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal-data@1.4.5/dist/';
+// The code and the model weights live in different places, and they are
+// versioned together: the library asks its own host for weights matching its
+// own version number, 1.7.0 here.
+//
+// This used to be pointed at the weights package on the same CDN the code
+// comes from, on the reasoning that one host is faster and likelier to be
+// reachable than two. That was wrong in a way worth writing down. The npm
+// weights package stops at 1.4.5 while the library is at 1.7.0, so the
+// override was handing 1.7.0 code the 1.4.5 files, and the first thing it
+// does is read a manifest listing the files it expects. "Resource metadata
+// not found", which reads like a configuration typo and was actually a
+// version mismatch.
+//
+// So: left alone. The library's default is the only path where the code and
+// the weights are guaranteed to agree.
+const WEIGHTS = null;
 
 // Three sizes of the same model ship with it. The quantised one is a fraction
 // of the download and its edges are a touch softer, which matters very little
@@ -103,15 +115,43 @@ export function applyMask(full, maskSource) {
  * The first run downloads the model, which takes a while, so it reports what it
  * is doing rather than sitting there looking broken.
  */
+/** Where the library goes for weights when nobody tells it otherwise. */
+const DEFAULT_WEIGHTS = 'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/';
+
+/**
+ * Ask for the model's file list before asking for the model.
+ *
+ * The library's own message for this is "Resource metadata not found. Ensure
+ * that the config.publicPath is configured correctly", which names neither
+ * the address it tried nor what came back, and sends you looking at settings
+ * when the real answer is usually a blocked host. Checking first costs one
+ * small request and turns that into something you can act on.
+ */
+async function weightsReachable() {
+  const base = WEIGHTS || DEFAULT_WEIGHTS;
+  const url = new URL('resources.json', base).toString();
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return `the model's file list came back ${res.status} from ${url}`;
+    return null;
+  } catch {
+    return `could not reach ${url} — an ad blocker, an extension or a network filter is the usual reason`;
+  }
+}
+
 export async function cutOut(file, onStep = () => {}) {
   onStep('fetching the cut-out model, this part is slow the first time…');
   const removeBackground = await loadRemover();
+  const unreachable = await weightsReachable();
+  if (unreachable) throw new Error(unreachable);
   const source = await readImage(file);
   const full = toCanvas(source);
 
   onStep('finding you in the picture…');
   const blob = await removeBackground(file, {
-    publicPath: WEIGHTS,
+    // only passed when there is something to say; handing the library an
+    // empty publicPath is how this broke the first time
+    ...(WEIGHTS ? { publicPath: WEIGHTS } : {}),
     model: QUALITY,
     output: { format: 'image/png', quality: 1 },
     progress: (key, current, total) => {
