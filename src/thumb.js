@@ -232,17 +232,54 @@ export function rimLook(layer, style, colours) {
   };
 }
 
-/** The shape of a cut-out as one flat colour, alpha and all. */
+/**
+ * The shape of a cut-out as one flat colour, cropped to the part that is
+ * actually there.
+ *
+ * The crop is not tidiness. The band is made by drawing this thing dozens of
+ * times, so every transparent row carried along is paid for dozens of times
+ * over. A person in a portrait usually fills about half the frame, and not
+ * carrying the other half is most of the difference between a slider that
+ * drags and one that stutters.
+ */
 function silhouette(img, colour) {
+  const box = alphaBox(img);
   const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = img.height;
+  c.width = Math.max(1, box.w);
+  c.height = Math.max(1, box.h);
   const x = c.getContext('2d');
-  x.drawImage(img, 0, 0);
+  x.drawImage(img, -box.x, -box.y);
   x.globalCompositeOperation = 'source-in';
   x.fillStyle = colour;
   x.fillRect(0, 0, c.width, c.height);
-  return c;
+  return { canvas: c, box };
+}
+
+/** Where the opaque pixels start and stop. Measured once per picture. */
+function alphaBox(img) {
+  if (img.__alphaBox) return img.__alphaBox;
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) {
+    for (let px = 0; px < c.width; px++) {
+      if (d[(y * c.width + px) * 4 + 3] > 8) {
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  const box = x1 < 0
+    ? { x: 0, y: 0, w: img.width, h: img.height }
+    : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  try { img.__alphaBox = box; } catch { /* a plain Image will take it */ }
+  return box;
 }
 
 /**
@@ -264,39 +301,63 @@ function wobbleShape(amount, seed) {
 export function buildRim(img, { colour = '#ffffff', radius = 18, wobble = 0, seed = 5 } = {}) {
   const r = Math.max(1, radius);
   const pad = Math.ceil(r * (1 + wobble)) + 2;
+  const { canvas: sil, box } = silhouette(img, colour);
   const c = document.createElement('canvas');
-  c.width = img.width + pad * 2;
-  c.height = img.height + pad * 2;
+  c.width = sil.width + pad * 2;
+  c.height = sil.height + pad * 2;
   const x = c.getContext('2d');
-  const sil = silhouette(img, colour);
   // enough stamps that neighbours overlap at the outside of the ring rather
-  // than leaving it scalloped
-  const steps = Math.max(32, Math.min(240, Math.ceil(r * 3)));
+  // than leaving it scalloped; each stamp is the whole shape, so they overlap
+  // heavily well before the count gets high
+  const steps = Math.max(24, Math.min(160, Math.ceil(r * 2.2)));
   const vary = wobbleShape(wobble, seed);
   for (let i = 0; i < steps; i++) {
     const a = (i / steps) * Math.PI * 2;
     const rr = r * vary(a);
     x.drawImage(sil, pad + Math.cos(a) * rr, pad + Math.sin(a) * rr);
   }
-  return { canvas: c, pad };
+  // where this sits relative to the picture's own top-left corner
+  return { canvas: c, offX: box.x - pad, offY: box.y - pad };
 }
 
-/** Lay the band down under a photograph. */
-function drawRim(ctx, layer, style, colours, width, height) {
-  const at = placeOf(layer, width, height);
-  if (!at || !layer.cut || !layer.cutImage) return;
-  const look = rimLook(layer, style, colours);
-  // the thickness is a share of the frame, so it looks the same on the
-  // preview and in the export; dividing by k puts it back into image pixels
+/**
+ * The band, kept until something about it changes.
+ *
+ * Moving a photograph does not change its band, and redrawing happens on
+ * every mouse move, so building it each time would be paying the whole cost
+ * for nothing. A few are kept rather than one, because the preview and the
+ * export draw at different sizes and would otherwise evict each other on
+ * every save.
+ */
+function rimCanvas(layer, style, look, at, height) {
   const radius = (look.width * height) / at.k;
+  const key = `${style}|${look.colour}|${radius.toFixed(2)}|${at.img.width}x${at.img.height}`;
+  const shelf = layer.rimCache && layer.rimCache.img === at.img
+    ? layer.rimCache
+    : (layer.rimCache = { img: at.img, made: new Map() });
+  const had = shelf.made.get(key);
+  if (had) return had;
   const built = buildRim(at.img, {
     colour: look.colour,
     radius,
     wobble: style === 'scissors' ? 0.28 : 0,
     seed: layer.seed || 5,
   });
-  const grow = built.pad * at.k;
-  ctx.drawImage(built.canvas, at.x - grow, at.y - grow,
+  shelf.made.set(key, built);
+  if (shelf.made.size > 3) shelf.made.delete(shelf.made.keys().next().value);
+  return built;
+}
+
+/** Lay the band down under a photograph. */
+function drawRim(ctx, layer, style, colours, width, height) {
+  const at = placeOf(layer, width, height);
+  if (!at || !layer.cut || !layer.cutImage) return;
+  // the thickness is a share of the frame, so it looks the same on the
+  // preview and in the export; dividing by k puts it back into image pixels
+  const look = rimLook(layer, style, colours);
+  const built = rimCanvas(layer, style, look, at, height);
+  ctx.drawImage(built.canvas,
+    at.x + built.offX * at.k, at.y + built.offY * at.k,
     built.canvas.width * at.k, built.canvas.height * at.k);
 }
 
