@@ -29,6 +29,17 @@ inked with `strokeShape`, so it swells and tapers like every other line.
 - The panel shows controls for the selected item only. Anything belonging to one
   item lives in the selected-item panel, anything belonging to the whole
   thumbnail lives below it. That is what stops it becoming a wall of sliders.
+  It goes further for a cut-out: the edge only appears once the picture has been
+  lifted off its background, and its thickness and colour only once an edge is
+  chosen.
+- A cut-out can have three kinds of edge. `pen` is the studio's own traced,
+  tapering line. `sticker` and `scissors` are thick bands of colour laid down
+  **under** the picture, built by growing the alpha channel — the silhouette
+  stamped round a circle — not by following the traced contour, which is
+  simplified and loses hair. `scissors` is the same band with its reach varying
+  slowly round the shape, so it is not machine-even like everything else here is
+  not. Build it from the cropped alpha box and keep the result: it is dozens of
+  draws, and the thumbnail redraws on every mouse move.
 - Compose at 2560x1440, send out at 1280x720. That is what keeps type crisp.
 - Saved thumbnails live in IndexedDB (`page/vault.js`), photos and cut-outs and
   all, so opening an old one never downloads the model again. Still local only.
