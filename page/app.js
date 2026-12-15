@@ -1406,7 +1406,7 @@ const HISTORY_MAX = 30;
 function snapshot() {
   return {
     blocks: JSON.parse(JSON.stringify(T().blocks)),
-    places: T().layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale, cut: l.cut, rim: l.rim, hidden: l.hidden, locked: l.locked })),
+    places: T().layers.map((l) => ({ id: l.id, x: l.x, y: l.y, scale: l.scale, cut: l.cut, rim: l.rim, rimWidth: l.rimWidth, rimColor: l.rimColor, hidden: l.hidden, locked: l.locked })),
     picked,
   };
 }
@@ -1627,7 +1627,7 @@ async function packThumb() {
   for (const layer of T().layers) {
     layers.push({
       name: layer.name, x: layer.x, y: layer.y, scale: layer.scale,
-      cut: layer.cut, rim: layer.rim, hidden: layer.hidden,
+      cut: layer.cut, rim: layer.rim, rimWidth: layer.rimWidth, rimColor: layer.rimColor, hidden: layer.hidden,
       locked: layer.locked, seed: layer.seed, file: layer.file || null,
       cutPng: layer.cutImage ? await asBlob(layer.cutImage, 'image/png') : null,
     });
@@ -1695,7 +1695,8 @@ async function unpackThumb(record, { fresh = false } = {}) {
       id: `L${++layerId}`, name: saved.name, file: saved.file,
       image: saved.file ? await readImage(saved.file) : null,
       cutImage: null, contour: null,
-      cut: saved.cut, rim: saved.rim || (saved.outline ? 'pen' : 'none'), hidden: saved.hidden,
+      cut: saved.cut, rim: saved.rim || (saved.outline ? 'pen' : 'none'),
+      rimWidth: saved.rimWidth, rimColor: saved.rimColor, hidden: saved.hidden,
       locked: !!saved.locked, x: saved.x, y: saved.y, scale: saved.scale, seed: saved.seed,
     };
     if (saved.cutPng) {

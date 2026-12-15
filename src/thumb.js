@@ -183,7 +183,7 @@ function drawPhoto(ctx, layer, width, height) {
  * (see page/cutout.js); here each run of it is inked with the studio's pen so
  * the line swells and tapers instead of sitting at one dead weight.
  */
-function drawInkEdge(ctx, layer, colour, width, height) {
+function drawInkEdge(ctx, layer, colour, thickness, width, height) {
   if (!layer.contour || !layer.placed) return;
   const { x, y, k } = layer.placed;
   const rand = pen(layer.seed || 5);
@@ -197,7 +197,7 @@ function drawInkEdge(ctx, layer, colour, width, height) {
     const step = Math.max(24, Math.floor(pts.length / 5));
     for (let i = 0; i < pts.length; i += step) {
       const slice = pts.slice(i, Math.min(pts.length, i + step + 6));
-      const path = inkStroke(slice, { w: Math.max(6, height * 0.0075), rand, wander: height * 0.0014 });
+      const path = inkStroke(slice, { w: Math.max(4, thickness * height), rand, wander: height * 0.0014 });
       if (path) ctx.fill(path);
     }
   }
@@ -215,6 +215,22 @@ function drawInkEdge(ctx, layer, colour, width, height) {
 // what the eye uses to read a cut-out as a cut-out. So the band comes from the
 // alpha channel instead — the silhouette stamped round a circle, which is
 // dilation by hand. Every strand the model kept, the band keeps.
+
+/**
+ * How thick a rim is and what colour, as a share of the frame's height.
+ *
+ * The two kinds want different weights left alone: a band of colour behind
+ * the subject reads lighter than a pen line of the same width drawn on top of
+ * it. So each has its own starting point, and once a thickness is set by hand
+ * that number is used as given, whichever kind is showing.
+ */
+export function rimLook(layer, style, colours) {
+  const pen = style === 'pen';
+  return {
+    width: layer.rimWidth ?? (pen ? 0.0075 : 0.014),
+    colour: layer.rimColor || (pen ? colours.pen : '#ffffff'),
+  };
+}
 
 /** The shape of a cut-out as one flat colour, alpha and all. */
 function silhouette(img, colour) {
@@ -266,14 +282,15 @@ export function buildRim(img, { colour = '#ffffff', radius = 18, wobble = 0, see
 }
 
 /** Lay the band down under a photograph. */
-function drawRim(ctx, layer, style, width, height) {
+function drawRim(ctx, layer, style, colours, width, height) {
   const at = placeOf(layer, width, height);
   if (!at || !layer.cut || !layer.cutImage) return;
+  const look = rimLook(layer, style, colours);
   // the thickness is a share of the frame, so it looks the same on the
   // preview and in the export; dividing by k puts it back into image pixels
-  const radius = ((layer.rimWidth ?? 0.014) * height) / at.k;
+  const radius = (look.width * height) / at.k;
   const built = buildRim(at.img, {
-    colour: layer.rimColor || '#ffffff',
+    colour: look.colour,
     radius,
     wobble: style === 'scissors' ? 0.28 : 0,
     seed: layer.seed || 5,
@@ -470,9 +487,12 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     if (layer.hidden) continue;
     const rim = layer.cut ? layer.rim || 'none' : 'none';
     // a band goes down before the picture, a drawn line goes on after it
-    if (rim === 'sticker' || rim === 'scissors') drawRim(ctx, layer, rim, width, height);
+    if (rim === 'sticker' || rim === 'scissors') drawRim(ctx, layer, rim, colours, width, height);
     drawPhoto(ctx, layer, width, height);
-    if (rim === 'pen') drawInkEdge(ctx, layer, colours.pen, width, height);
+    if (rim === 'pen') {
+      const look = rimLook(layer, rim, colours);
+      drawInkEdge(ctx, layer, look.colour, look.width, width, height);
+    }
   }
 
   const shown = (state.blocks || []).filter((b) => !b.hidden && b.text);
