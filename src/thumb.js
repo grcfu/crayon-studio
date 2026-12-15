@@ -204,6 +204,85 @@ function drawInkEdge(ctx, layer, colour, width, height) {
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ the rim
+// The thick band round a cut-out that makes a person look stuck onto the
+// picture rather than floating in front of it.
+//
+// The obvious way to build it would be to reuse the traced contour the pen
+// line follows. That would be wrong. The contour is deliberately simplified
+// and keeps only the few longest runs, which is right for a sketched line and
+// useless here: hair is the first thing it throws away, and hair is most of
+// what the eye uses to read a cut-out as a cut-out. So the band comes from the
+// alpha channel instead — the silhouette stamped round a circle, which is
+// dilation by hand. Every strand the model kept, the band keeps.
+
+/** The shape of a cut-out as one flat colour, alpha and all. */
+function silhouette(img, colour) {
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0);
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = colour;
+  x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+/**
+ * How far out the band reaches at a given angle. Even all the way round for a
+ * sticker; for scissors, three slow waves over the circle. They have to be
+ * whole numbers of cycles or the ring would not close where it started, and
+ * they have to be few and slow or the result looks like a star rather than
+ * something cut out by someone in a hurry.
+ */
+function wobbleShape(amount, seed) {
+  if (!amount) return () => 1;
+  const rand = pen(seed);
+  const waves = [2, 3, 5].map((n) => ({ n, phase: rand() * Math.PI * 2, amp: 0.5 + rand() * 0.5 }));
+  const total = waves.reduce((s, w) => s + w.amp, 0);
+  return (a) => 1 + (amount * waves.reduce((s, w) => s + w.amp * Math.sin(a * w.n + w.phase), 0)) / total;
+}
+
+/** Build the band on its own canvas, in the photograph's own pixels. */
+export function buildRim(img, { colour = '#ffffff', radius = 18, wobble = 0, seed = 5 } = {}) {
+  const r = Math.max(1, radius);
+  const pad = Math.ceil(r * (1 + wobble)) + 2;
+  const c = document.createElement('canvas');
+  c.width = img.width + pad * 2;
+  c.height = img.height + pad * 2;
+  const x = c.getContext('2d');
+  const sil = silhouette(img, colour);
+  // enough stamps that neighbours overlap at the outside of the ring rather
+  // than leaving it scalloped
+  const steps = Math.max(32, Math.min(240, Math.ceil(r * 3)));
+  const vary = wobbleShape(wobble, seed);
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const rr = r * vary(a);
+    x.drawImage(sil, pad + Math.cos(a) * rr, pad + Math.sin(a) * rr);
+  }
+  return { canvas: c, pad };
+}
+
+/** Lay the band down under a photograph. */
+function drawRim(ctx, layer, style, width, height) {
+  const at = placeOf(layer, width, height);
+  if (!at || !layer.cut || !layer.cutImage) return;
+  // the thickness is a share of the frame, so it looks the same on the
+  // preview and in the export; dividing by k puts it back into image pixels
+  const radius = ((layer.rimWidth ?? 0.014) * height) / at.k;
+  const built = buildRim(at.img, {
+    colour: layer.rimColor || '#ffffff',
+    radius,
+    wobble: style === 'scissors' ? 0.28 : 0,
+    seed: layer.seed || 5,
+  });
+  const grow = built.pad * at.k;
+  ctx.drawImage(built.canvas, at.x - grow, at.y - grow,
+    built.canvas.width * at.k, built.canvas.height * at.k);
+}
+
 /**
  * A soft darkening behind the words, so white type survives a busy photo.
  * It follows wherever the words have been dragged to rather than sitting where
@@ -390,6 +469,8 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
   for (const layer of [...(state.layers || [])].reverse()) {
     if (layer.hidden) continue;
     const rim = layer.cut ? layer.rim || 'none' : 'none';
+    // a band goes down before the picture, a drawn line goes on after it
+    if (rim === 'sticker') drawRim(ctx, layer, rim, width, height);
     drawPhoto(ctx, layer, width, height);
     if (rim === 'pen') drawInkEdge(ctx, layer, colours.pen, width, height);
   }
