@@ -470,7 +470,7 @@ export function drawThumb(ctx, state, { width = THUMB.width, height = THUMB.heig
     if (layer.hidden) continue;
     const rim = layer.cut ? layer.rim || 'none' : 'none';
     // a band goes down before the picture, a drawn line goes on after it
-    if (rim === 'sticker') drawRim(ctx, layer, rim, width, height);
+    if (rim === 'sticker' || rim === 'scissors') drawRim(ctx, layer, rim, width, height);
     drawPhoto(ctx, layer, width, height);
     if (rim === 'pen') drawInkEdge(ctx, layer, colours.pen, width, height);
   }
