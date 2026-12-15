@@ -2,7 +2,7 @@
 // The intro as a list of cuts. Each entry is one still that is held for a
 // moment and then replaced: nothing glides, nothing eases.
 
-export const NAME = 'itsgracefu';
+export const NAME = 'withgracefu';
 
 /** Where the camera sits. `wide` is the room; the rest are cuts in. */
 export const VIEWS = {

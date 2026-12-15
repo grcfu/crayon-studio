@@ -48,7 +48,7 @@ const OUTFITS = [
 /** How each thing is drawn, around its own origin. */
 export const DRAW = {
   // ------------------------------------------------------------------ laptop
-  laptop({ art, P, C, S, pt, name = 'itsgracefu', subscribed = false, cursor = null, squish = 0, caret = false, picked = null, taken = false }) {
+  laptop({ art, P, C, S, pt, name = 'withgracefu', subscribed = false, cursor = null, squish = 0, caret = false, picked = null, taken = false }) {
     const out = [];
     const pen = (d, o) => art.line(P(d), o);
     out.push(art.marker(P('M -132 2 L 150 2 L 162 11 L -124 11 Z'), C.woodDark, { under: false, opacity: 0.4, angle: 2, band: 8 }));

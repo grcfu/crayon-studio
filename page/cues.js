@@ -11,7 +11,7 @@
 // what is written down here is only *when* and *how loud*.
 
 /** How long the intro runs. Cues past this never get heard. */
-export const SPAN = 7.46;
+export const SPAN = 7.55;
 
 /**
  * The sounds the intro knows about.
@@ -126,10 +126,10 @@ const cue = (at, sound, gain, note, slice = 0) => ({
 });
 
 // the name types across the laptop at 0.09s a tap, which a person could do
-const NAME_TAPS = [3.1, 3.19, 3.28, 3.37, 3.46];
+const NAME_TAPS = [3.1, 3.19, 3.28, 3.37, 3.46, 3.55];
 // the title would type at 0.066s a tap — seventeen a second, which nobody can
 // do and which smears into a buzz. Every other tap, at about eight a second.
-const TITLE_TAPS = [6.1, 6.231, 6.362, 6.493, 6.624];
+const TITLE_TAPS = [6.19, 6.321, 6.452, 6.583, 6.714];
 
 /** Where every sound starts out. */
 export function defaultCues() {
@@ -144,11 +144,11 @@ export function defaultCues() {
     cue(2.16, 'boing', 0.4, 'hair springs out'),
     { ...cue(2.34, 'swish', 0.15, 'hair settles'), off: true },
     ...NAME_TAPS.map((t, i) => cue(t, 'key', 0.22, 'your name types', i % 6)),
-    cue(3.62, 'click', 0.42, 'subscribe click'),
-    cue(3.73, 'chime', 0.52, 'subscribed'),
-    cue(4.33, 'pop', 0.2, 'picking the outfit'),
-    cue(4.97, 'pickup', 0.32, 'the dress comes off the screen'),
-    cue(5.7, 'sparkle', 0.42, 'and she is wearing it'),
+    cue(3.71, 'click', 0.42, 'subscribe click'),
+    cue(3.82, 'chime', 0.52, 'subscribed'),
+    cue(4.42, 'pop', 0.2, 'picking the outfit'),
+    cue(5.06, 'pickup', 0.32, 'the dress comes off the screen'),
+    cue(5.79, 'sparkle', 0.42, 'and she is wearing it'),
     ...TITLE_TAPS.map((t, i) => cue(t, 'key', 0.21, 'the title types', (i + 3) % 6)),
   ].sort((a, b) => a.at - b.at);
 }

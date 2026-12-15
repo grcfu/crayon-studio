@@ -34,7 +34,7 @@ const PROP_NAMES = {
 
 const state = {
   episode: 'a day in my life',
-  name: 'itsgracefu',
+  name: 'withgracefu',
   titleColor: '',
   titleScale: 1,
   titleLines: 1,
@@ -61,7 +61,7 @@ const music = { buffer: null, name: '', volume: 0.6, on: true };
 
 /** Every cut of the intro, with the settings folded in. */
 function cutList() {
-  const cuts = frames({ episode: state.episode.trim().toLowerCase() || ' ', name: state.name.trim().toLowerCase() || 'itsgracefu' });
+  const cuts = frames({ episode: state.episode.trim().toLowerCase() || ' ', name: state.name.trim().toLowerCase() || 'withgracefu' });
   const off = Object.keys(state.show).filter((k) => !state.show[k]);
   return cuts.map((cut, i) => {
     const show = { ...(cut.show || {}) };
@@ -128,7 +128,7 @@ function endOptions() {
     graceColors,
     pattern: state.pattern,
     titleColor: state.titleColor || null,
-    screen: { name: state.name.trim().toLowerCase() || 'itsgracefu', subscribed: true, picked: 1, taken: true },
+    screen: { name: state.name.trim().toLowerCase() || 'withgracefu', subscribed: true, picked: 1, taken: true },
     seed: 21,
     prefix: 'endscreen',
   };
