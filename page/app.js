@@ -11,7 +11,7 @@ import {
 import { SOUNDS, SPAN, loadCues, saveCues, defaultCues, newCue } from './cues.js';
 import { banner, BANNER } from '../src/banner.js';
 import {
-  drawThumb, newBlock, layoutBlock, THUMB, PALETTES, EDGES, inkFor,
+  drawThumb, newBlock, layoutBlock, THUMB, PALETTES, EDGES, RIMS, rimLook, inkFor,
   contrastBehind, readContrast, coveredWarnings, toOutput, encode,
 } from '../src/thumb.js';
 import { cutOut, readImage, toCanvas, traceAlpha } from './cutout.js';
@@ -1229,15 +1229,49 @@ function buildSelected() {
   };
   cut.append(cutBox, document.createTextNode(' lift it off its background'));
 
-  const line = document.createElement('label');
-  line.className = 'checkline';
-  const lineBox = document.createElement('input');
-  lineBox.type = 'checkbox';
-  lineBox.checked = (layer.rim || 'none') !== 'none';
-  lineBox.onchange = (e) => { remember(); layer.rim = e.target.checked ? 'pen' : 'none'; drawThumbnail(); };
-  line.append(lineBox, document.createTextNode(' draw a pen line round it'));
+  box.append(cut);
 
-  box.append(cut, line);
+  // An edge only means anything once the picture has been lifted off its
+  // background, and its thickness and colour only mean anything once an edge
+  // has been chosen. Each one appears when it starts to matter, so the panel
+  // holds three controls at most instead of all five all the time.
+  if (layer.cut) {
+    const style = layer.rim || 'none';
+    const rimLabel = document.createElement('label');
+    rimLabel.textContent = 'edge around it';
+    const rims = document.createElement('div');
+    rims.className = 'choices';
+    for (const [key, name] of Object.entries(RIMS)) {
+      const pick = document.createElement('button');
+      pick.className = 'choice' + (style === key ? ' on' : '');
+      pick.textContent = name;
+      pick.onclick = () => { remember(); layer.rim = key; buildSelected(); drawThumbnail(); };
+      rims.appendChild(pick);
+    }
+    box.append(rimLabel, rims);
+
+    const SAYS = {
+      pen: 'the studio pen, traced round you, swelling and tapering like every other line.',
+      sticker: 'even all the way round. pops hardest, looks the least hand-drawn.',
+      scissors: 'the same band, cut a little unevenly, so it sits with everything else here.',
+    };
+    if (SAYS[style]) {
+      const say = document.createElement('p');
+      say.className = 'hint';
+      say.textContent = SAYS[style];
+      box.append(say);
+    }
+
+    if (style !== 'none') {
+      const look = rimLook(layer, style, PALETTES[T().palette] || PALETTES.punch);
+      // shown as a plain number rather than its share of the frame, because
+      // nobody wants to reason about 0.014
+      box.append(slider('how thick', { min: 2, max: 35, step: 1, decimals: 0,
+        value: Math.round(look.width * 1000),
+        onChange: (v) => { layer.rimWidth = v / 1000; drawThumbnail(); } }));
+      box.append(colourRow('its colour', look.colour, (c) => { layer.rimColor = c; drawThumbnail(); }));
+    }
+  }
   box.append(slider('size', { min: 0.3, max: 2.6, step: 0.02, value: layer.scale,
     onChange: (v) => { layer.scale = v; drawThumbnail(); } }));
   const tip = document.createElement('p');
