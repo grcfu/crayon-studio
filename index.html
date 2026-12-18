@@ -5,6 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>crayon studio</title>
 <link rel="stylesheet" href="page/ui.css">
+
+<!--
+  The cut-out model runs on onnxruntime, and the library that drives it does
+  not carry onnxruntime with it. It names it as a peer dependency, pinned to
+  this exact version, and reaches for it by bare name at the moment you press
+  the button: import("onnxruntime-web"). A bundler would resolve that. A page
+  loading modules straight from a CDN has nothing to resolve it with, which is
+  "Failed to resolve module specifier" — a message that arrives on the first
+  cut-out and never before, because the import is a runtime one.
+
+  So the page says where that name points. This has to sit above every module
+  script below, and the version has to stay matched to the library's peer
+  dependency: they are built against each other.
+-->
+<script type="importmap">
+{
+  "imports": {
+    "onnxruntime-web": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.bundle.min.mjs",
+    "onnxruntime-web/webgpu": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.webgpu.bundle.min.mjs"
+  }
+}
+</script>
 </head>
 <body>
 <header>
