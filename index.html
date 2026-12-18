@@ -269,16 +269,18 @@
       <label>how loud, overall</label>
       <input id="soundmaster" type="range" min="0" max="1" step="0.05" value="0.8">
       <p class="hint">the files stay in this browser and never go into the repo — their licence covers putting them in a video, not handing them on. name a file after its sound (click.mp3, boing.mp3) and it finds its own row.</p>
-      <label>your own audio, underneath the effects</label>
-      <div class="row">
-        <input id="musicfile" type="file" accept="audio/*">
-      </div>
-      <div class="fxrow" id="musicrow" hidden>
-        <span id="musicname"></span>
-        <input id="musicvol" type="range" min="0" max="1" step="0.05" value="0.6" title="music volume">
-        <button id="musicx" class="mini" title="remove">×</button>
-      </div>
       <p class="hint">untick a row to silence that one without losing it, ▸ to hear it on its own, × to take it out for good. the number is when it happens, in seconds — type it, or drag its pin on the strip under the preview.</p>
+
+      <label>music underneath</label>
+      <div id="musicdrop">
+        <span>drop your music here</span>
+        <input id="musicfiles" type="file" accept="audio/*" multiple>
+      </div>
+      <div id="tracklist"></div>
+      <label>how loud the music is</label>
+      <input id="musicvol" type="range" min="0" max="1.6" step="0.05" value="1">
+      <p class="hint" id="musicnote"></p>
+      <p class="hint">each one starts from its own best few seconds, not its beginning — the offsets are written down, so dropping the file in is all it takes. press play to hear it against the picture, which is the only way to choose.</p>
     </details>
   </aside>
 </main>

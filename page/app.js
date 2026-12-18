@@ -9,6 +9,10 @@ import {
   hasSamples, loadedSounds, cueIsReady, auditionCue, playCue, startBed, stopBed, live,
 } from './sound.js';
 import { SOUNDS, SPAN, loadCues, saveCues, defaultCues, newCue } from './cues.js';
+import {
+  restoreMusic, addMusicFiles, trackList, loadedIds, choose, setVolume,
+  currentSlice, gainFor, chosenId,
+} from './music.js';
 import { banner, BANNER } from '../src/banner.js';
 import {
   drawThumb, newBlock, layoutBlock, THUMB, PALETTES, EDGES, RIMS, rimLook, inkFor,
@@ -729,26 +733,63 @@ restoreSounds().then(() => { buildCues(); markCues(); });
 buildCues();
 markCues();
 
-$('musicfile').onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    music.buffer = await audio().decodeAudioData(await file.arrayBuffer());
-    music.name = file.name;
-    music.on = true;
-    $('musicname').textContent = file.name;
-    $('musicrow').hidden = false;
-  } catch {
-    $('musicname').textContent = 'could not read that file';
-    $('musicrow').hidden = false;
+// ----------------------------------------------------------- the music picker
+// Five candidates, one of them on. The whole point is switching between them
+// while watching, so picking is a click and never a reload.
+
+function buildTracks() {
+  const list = $('tracklist');
+  list.innerHTML = '';
+  for (const t of trackList()) {
+    const row = document.createElement('button');
+    row.className = 'track' + (t.on ? ' on' : '') + (t.loaded ? '' : ' missing');
+    row.innerHTML = `<span class="who"></span><span class="why"></span>`;
+    row.querySelector('.who').textContent = `${t.label} · ${Math.round(t.bpm)} bpm`;
+    row.querySelector('.why').textContent = t.loaded ? t.note : 'not loaded yet';
+    row.title = t.loaded ? `${t.by} — starts at ${Math.round(t.start)}s into the track` : `drop ${t.label} in to use it`;
+    row.onclick = () => {
+      if (!t.loaded) { musicNote(`drop ${t.label} in first`); return; }
+      choose(t.on ? null : t.id);     // clicking the one that is on turns it off
+      buildTracks();
+      if (playing) { stopMusic(); startMusic(clock); }
+    };
+    list.appendChild(row);
   }
+  const have = loadedIds().length;
+  musicNote(have ? `${have} of ${trackList().length} loaded` : 'no music loaded — drop all five in at once');
+}
+
+function musicNote(text) { $('musicnote').textContent = text || ''; }
+
+async function takeMusicFiles(files) {
+  if (!files || !files.length) return;
+  musicNote('reading…');
+  const { got, stuck } = await addMusicFiles([...files], musicNote);
+  buildTracks();
+  if (got.length) {
+    musicNote(`loaded ${got.map((t) => t.label).join(', ')}` + (stuck.length ? ` · could not place ${stuck.join(', ')}` : ''));
+  } else {
+    musicNote(`could not place ${stuck.join(', ')} — these are matched by the number in the filename`);
+  }
+}
+
+$('musicfiles').onchange = (e) => takeMusicFiles(e.target.files);
+{
+  const drop = $('musicdrop');
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  drop.addEventListener('dragover', (e) => { stop(e); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', (e) => { stop(e); drop.classList.remove('over'); });
+  drop.addEventListener('drop', (e) => { stop(e); drop.classList.remove('over'); takeMusicFiles(e.dataTransfer.files); });
+}
+
+$('musicvol').oninput = (e) => {
+  setVolume(e.target.value);
+  if (playing) { stopMusic(); startMusic(clock); }
 };
-$('musicvol').oninput = (e) => (music.volume = Number(e.target.value));
-$('musicx').onclick = () => {
-  music.buffer = null;
-  $('musicrow').hidden = true;
-  $('musicfile').value = '';
-};
+
+restoreMusic().then(() => buildTracks());
+buildTracks();
+
 
 $('bannername').oninput = (e) => { state.banner.name = e.target.value; changed(); };
 for (const [id, key] of [['bpose', 'gesture'], ['bside', 'side']]) {

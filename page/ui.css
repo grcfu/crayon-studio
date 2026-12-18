@@ -174,6 +174,27 @@ footer a { color: inherit; }
   border-radius: 7px; font-size: 12px; padding: 2px 7px; cursor: pointer;
 }
 .mini:hover { background: var(--butter); }
+/* the music picker */
+#musicdrop {
+  border: 2px dashed var(--pencil); border-radius: 10px; padding: 9px 10px;
+  margin: 6px 0 8px; display: grid; gap: 5px; text-align: center; font-size: 12.5px;
+}
+#musicdrop.over { border-color: var(--navy); background: var(--butter); }
+#musicdrop input[type='file'] { font-size: 11.5px; width: 100%; }
+#tracklist { display: grid; gap: 3px; margin-bottom: 8px; }
+.track {
+  display: grid; gap: 1px; text-align: left; cursor: pointer;
+  border: 2px solid var(--ink); border-radius: 8px; padding: 5px 8px;
+  background: var(--paper); color: var(--ink);
+  font-family: inherit; text-transform: lowercase;
+}
+.track .who { font-size: 12.5px; font-weight: 700; }
+.track .why { font-size: 11px; color: var(--pencil); }
+.track.on { background: var(--butter); }
+.track.on .why { color: var(--brown); }
+.track.missing { opacity: 0.45; border-style: dashed; }
+.track:hover { border-color: var(--navy); }
+
 /* the sound cues */
 #sounddrop {
   border: 2px dashed var(--pencil); border-radius: 10px; padding: 9px 10px;
