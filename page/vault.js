@@ -15,12 +15,13 @@
 const DB = 'crayon-studio';
 const SHELF = 'thumbnails';
 const SOUNDS = 'sounds';
+const MUSIC = 'music';
 let opening = null;
 
 function open() {
   if (!opening) {
     opening = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB, 2);
+      const req = indexedDB.open(DB, 3);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(SHELF)) {
@@ -28,6 +29,9 @@ function open() {
         }
         if (!db.objectStoreNames.contains(SOUNDS)) {
           db.createObjectStore(SOUNDS, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(MUSIC)) {
+          db.createObjectStore(MUSIC, { keyPath: 'id' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -90,4 +94,22 @@ export async function used() {
   } catch {
     return null;
   }
+}
+
+// ----------------------------------------------------------------- the music
+// One record per track id from tracks.js: { id: 'house', file: Blob, filename }.
+// Here for the same reason as the sound effects: the licence covers putting
+// these in a video, not passing the files on.
+
+export async function putTrack(record) {
+  await run('readwrite', (s) => s.put(record), MUSIC);
+  return record.id;
+}
+
+export async function allTracks() {
+  return (await run('readonly', (s) => s.getAll(), MUSIC)) || [];
+}
+
+export async function removeTrack(id) {
+  return run('readwrite', (s) => s.delete(id), MUSIC);
 }
