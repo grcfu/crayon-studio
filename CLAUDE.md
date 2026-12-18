@@ -64,6 +64,15 @@ thrown away without touching the drawing.
   who has loaded nothing — rendered by the same code path as live playback so
   the two cannot drift.
 - Typing uses six different taps. One tap repeated sounds like a machine.
+- Music works the same way and for the same reason. `page/tracks.js` holds the
+  numbers — which track, where its good part starts, how loud — and no audio.
+  **Every one of these opens sparse, so none of them is used from its
+  beginning**; the offsets are minutes in, were found by searching for the
+  busiest stretch of exactly one intro's length starting on a beat, and are
+  tedious to find twice. Files are matched by the id number in the filename,
+  which is the part that does not change between downloads. Gains are set so
+  the effects stay above the music; the slice is cut once and kept, and volume
+  is applied at playback so moving the slider does not re-cut it.
 
 ## Working with Grace
 
