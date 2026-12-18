@@ -61,7 +61,6 @@ const state = {
   },
 };
 let mode = 'intro';
-const music = { buffer: null, name: '', volume: 0.6, on: true };
 
 /** Every cut of the intro, with the settings folded in. */
 function cutList() {
@@ -229,14 +228,24 @@ function sharpen(options) {
 const audio = live;
 let lastFired = -1;
 let musicNode = null;
+/** The chosen track in the shape the offline mix expects. */
+function musicForMix() {
+  const slice = currentSlice();
+  return slice ? { buffer: slice, volume: gainFor(chosenId()), on: true } : null;
+}
+
 function startMusic(at) {
   stopMusic();
-  if (!state.sound.on || !music.on || !music.buffer || at >= music.buffer.duration) return;
+  if (!state.sound.on) return;
+  // the slice is already cut to the intro's length and lined up with its
+  // start, so a scrub to 3s plays the music from 3s and stays in step
+  const slice = currentSlice();
+  if (!slice || at >= slice.duration) return;
   const a = audio();
   musicNode = a.createBufferSource();
-  musicNode.buffer = music.buffer;
+  musicNode.buffer = slice;
   const g = a.createGain();
-  g.gain.value = music.volume * state.sound.master;
+  g.gain.value = gainFor(chosenId()) * state.sound.master;
   musicNode.connect(g);
   g.connect(a.destination);
   musicNode.start(0, at);
@@ -849,7 +858,7 @@ async function exportMp4(scale) {
     let aacOk = false;
     if ($('withsound').checked) {
       $('exporting-text').textContent = 'mixing the sound…';
-      soundtrack = await renderMix(state.cues, { ...state.sound, on: true }, music, seconds);
+      soundtrack = await renderMix(state.cues, { ...state.sound, on: true }, musicForMix(), seconds);
       if ('AudioEncoder' in window) aacOk = (await AudioEncoder.isConfigSupported(AAC)).supported;
     }
 
