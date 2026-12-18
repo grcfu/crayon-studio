@@ -40,7 +40,7 @@ export const TRACKS = [
     start: 57.59,
     gain: 0.44,
     match: ['588903', 'lofi-soul'],
-    note: 'starts on a downbeat; too slow to resolve, so it fades',
+    note: 'the pick — starts on a downbeat, fades out rather than resolving',
   },
   {
     id: 'music',
@@ -105,10 +105,13 @@ export const LENGTH = SPAN;
 
 const KEY = 'crayon-studio:music';
 
+/** What a browser that has never been told otherwise starts on. */
+export const DEFAULT_ID = 'soul';
+
 export function loadChoice() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
-    if (!raw || typeof raw !== 'object') return { id: null, volume: 1 };
+    if (!raw || typeof raw !== 'object') return { id: DEFAULT_ID, volume: 1 };
     return {
       id: trackById(raw.id) ? raw.id : null,
       volume: Math.max(0, Math.min(Number(raw.volume) ?? 1, 2)),
